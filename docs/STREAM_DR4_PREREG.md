@@ -42,3 +42,20 @@ Mixture likelihood per 4-deg bin at phi1 14-26 (stream: parallax_true common in 
 background: empirical parallax distribution of the off-sky band stars in the same masks, normalised by B_side/N), MS and RGB
 stars, raw and bias-corrected parallax (SEAPipe stars without tentative_parallax_bias excluded). Expected: 0.213, 0.235,
 0.260 mas (CMD distances) and 0.184 for the cluster. Systematic floor per Lindegren et al. 2026 Table 5 / Eq. 26.
+
+## Result under this pre-registration (2026-12-03)
+No claim in any window. Deviation found in review (docs/reviews/dr4_step5_*_20261203.md): the run added sky offset 0, which is
+not in the list above; under the literal list the windows have 40 (gap), 20, 20 placements, so the threshold is unavailable
+in all three. The 20-shift count implies pmra-shifted shifts only, which the run used.
+
+## Amendment 1 (2026-12-03): PM-shift-only nulls. POST HOC, EXPLORATORY
+Written after the step-5 null distributions had been seen (not the new ones), and committed before any of the new nulls is
+computed. The user chose this option (Fable's) on 2026-12-03. Results under it are exploratory, not pre-registered detections.
+- Placements: the real sky window only (offset 0, two-sided bands, the same stars), PM masks shifted on a lattice: all
+  (dpmra, dpmdec) with steps of 1.5 mas/yr, |dpmra| >= 6 and 6 <= sqrt(dpmra^2 + dpmdec^2) <= 12 -> 90 placements.
+- Statistic: Z' = (N - B)/sqrt(B + (s B)^2), for B_pool and B_side separately, with the fractional background scatter s from the
+  same 90 nulls: s^2 = max(0, var((N - B)/B) - mean(1/B)). Raw Z = (N - B)/sqrt(B) also reported.
+- Threshold: maximum null Z' (fewer than 1000 placements); empirical p = (1 + number of nulls >= real)/(1 + 90).
+- Exploratory claim only if Z' > threshold for both estimators. Same windows as above (gap, upper, far end and its dm variant).
+- Diagnostic, no threshold: the cross-stream profile (dphi2 - lower track, phi1 14-23.5) in the PM + CMD selection minus the
+  scaled PM-shifted profile, to tell a separate upper branch from the wing of the main stream (Fable review, finding 3).

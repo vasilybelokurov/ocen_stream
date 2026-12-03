@@ -92,3 +92,15 @@ Status: PROPOSAL, not approved. Nothing queried yet. v1 and its review: docs/rev
 
 Error scale (x1.3, or eta from QSOs): it affects only parallax and width errors. Proposed: measure and report, do not apply
 without your OK.
+
+## Amendment (2026-12-03): tier-B iteration protocol (user-approved, Fable's fix)
+The approved iteration did not converge (period-2 flip of bins phi1 0 and 20 at the null gate; docs/reviews/dr4_step5_*).
+Changes, DR4 only (OCEN_RELEASE=dr4; DR3 protocol untouched):
+1. Relation fed back: anchored quadratic dm = a phi1 + b phi1^2 through the accepted bins, phi1 clipped to [0, 30]
+   (dm(0) = 0 at the cluster; still curved, so it goes through the points, as required on 2026-10-23).
+2. Bin set fixed once, by the signal criterion alone (significance >= 3, not at the grid edge) in round 0 of the earlier run:
+   phi1 0, 4, 8, 16, 20, 24. The null significance is reported per bin, not used as a gate.
+3. Convergence on what enters the data vector: per-bin dm change < 0.5 sigma, relation change at the fixed bins < 0.5 x the
+   bin's dm error, and PM/sky track change at every bin accepted in both rounds < 1 x that bin's track error (mu_err).
+   The absolute track tolerances (0.05 mas/yr, 0.1 deg) and the CMD-pass 2% criterion are dropped (tighter than the
+   reproducibility of the track estimate). At most 6 rounds; non-convergence still stops tier B.
