@@ -253,7 +253,8 @@ class Model:
         lib = torch if torch.is_tensor(x) else np
         if self.smax is None:
             return lib.sqrt(lib.exp(2*x)+self.smin**2)
-        return self.smin+(self.smax-self.smin)/(1+lib.exp(-x))
+        sig = torch.sigmoid(x) if torch.is_tensor(x) else 0.5*(1+np.tanh(0.5*x))   # same as 1/(1+e^-x), no inf/inf NaN at |x| > 700
+        return self.smin+(self.smax-self.smin)*sig
 
     def curves(self, th, x):
         P = self.unpack(torch.tensor(th)); out = {}
@@ -314,9 +315,11 @@ def aic_search(d, verbose=True, min_sep=None, max_steps=25):
         aic2 = 2*len(best[1])-2*best[2]
         if verbose:
             print(f"  step {step}: best new knot {best[3]} at {best[4]:.2f}: lnL {best[2]:.1f} AIC {aic2:.1f} (was {aic:.1f})", flush=True)
-        if aic2 >= aic:
+        if not np.isfinite(aic2) or aic2 >= aic:
             break
-        M, th = best[0], best[0].fit(best[1])[0]; L = float(M.lnl(torch.tensor(th))); aic = 2*len(th)-2*L
+        th_r = best[0].fit(best[1])[0]; L_r = float(best[0].lnl(torch.tensor(th_r)))
+        M, th = best[0], (th_r if np.isfinite(L_r) and L_r >= best[2] else best[1])        # guard: keep the trial fit if the refit fails
+        L = float(M.lnl(torch.tensor(th))); aic = 2*len(th)-2*L
         hist.append(dict(knots={a: list(b) for a, b in M.knots.items()}, lnL=L, aic=aic))
     return M, th, hist
 

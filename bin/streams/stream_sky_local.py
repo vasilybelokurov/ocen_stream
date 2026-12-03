@@ -24,6 +24,7 @@ sys.argv += ["--extended", "--W", "6", "--hi", "25", "--nohole"]          # stre
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.optimize import minimize
 import stream_spline_fit as SF
+from ocen_stream.release import rp  # noqa: E402  (OCEN_RELEASE=dr3|dr4; DR3 paths unchanged)
 
 EDGES = np.arange(0., 24.01, 3.); STRIP = (13., 22.); SMIN, SMAX = 0.1, 4.0
 
@@ -104,12 +105,12 @@ def main():
         out.append(res)
     json.dump(dict(strip_hw=HW_STRIP, strip_phi1=STRIP, edges=EDGES.tolist(), smin=SMIN, smax=SMAX, windows=out,
                    note="v = dphi2 - sky-window centre (stream_masks.json); main band, branch strip removed; extended likelihood, fixed band background"),
-              open(ROOT/f"results/plot_data/stream_sky_local{SUF}.json", "w"), indent=1)
+              open(rp(f"results/plot_data/stream_sky_local{SUF}.json"), "w"), indent=1)
     plot(d, out, m2)
 
 
 def plot(d, out, m2):
-    F = json.loads((ROOT/"results/plot_data/stream_spline_fit.json").read_text()); m1, _ = SF.sky_tracks()
+    F = json.loads((rp("results/plot_data/stream_spline_fit.json")).read_text()); m1, _ = SF.sky_tracks()
     fig = plt.figure(figsize=(20, 9.5), constrained_layout=True); gs = fig.add_gridspec(3, 8)
     a = fig.add_subplot(gs[0, :5]); E1, Ey = np.arange(0, 25.01, 0.5), np.arange(-6, 6.01, 0.25)
     H = np.histogram2d(d["u"], d["v"], (E1, Ey))[0]; jr = np.clip(np.digitize(0.5*(E1[1:]+E1[:-1]), d["area"]["Eu"])-1, 0, len(d["area"]["Eu"])-2)
@@ -143,14 +144,14 @@ def plot(d, out, m2):
         if a0 >= STRIP[0]-3:
             mm = m2(np.array([0.5*(a0+a1)]))[0]; a.axvspan(mm-HW_STRIP, mm+HW_STRIP, color="y", alpha=0.2)
         a.axhline(0, color="k", lw=0.4); a.set(title=f"phi1 {a0:.0f}-{a1:.0f}: c {r['c']:+.2f}, s {r['s']:.2f}, N {r['n_stars']}", xlabel="v [deg]")
-    fig.savefig(ROOT/f"plots/stream_sky_local{SUF}.png", dpi=85); print(f"plots/stream_sky_local{SUF}.png")
+    fig.savefig(rp(f"plots/stream_sky_local{SUF}.png"), dpi=85); print(f"plots/stream_sky_local{SUF}.png")
 
 
 def maps():
     """data | model | residual maps from the saved fit (no refit): (N - B)/sqrt(B), S/sqrt(B), (N - B - S)/sqrt(B + S) on
     0.5 x 0.25 deg pixels; B = the fit's own fixed background x area, S = piecewise local-fit stream x area (strip removed)."""
     from scipy.ndimage import gaussian_filter
-    R = json.loads((ROOT/f"results/plot_data/stream_sky_local{SUF}.json").read_text()); d = SF.load("dphi2"); m1, m2 = SF.sky_tracks()
+    R = json.loads((rp(f"results/plot_data/stream_sky_local{SUF}.json")).read_text()); d = SF.load("dphi2"); m1, m2 = SF.sky_tracks()
     E1, Ey = np.arange(0, 24.01, 0.5), np.arange(-6, 6.01, 0.25); keep = ~strip_mask(d["u"], d["v"], m2) if HW_STRIP > 0 else np.ones(d["u"].size, bool)
     H = np.histogram2d(d["u"][keep], d["v"][keep], (E1, Ey))[0]
     ug, vg = d["ug"], d["vg"]; Ag = d["Ag"]*(~strip_mask(ug[:, None], vg[None, :], m2) if HW_STRIP > 0 else 1.)
@@ -172,7 +173,7 @@ def maps():
         a.plot(g, m1(g), "k--", lw=0.6, alpha=0.6); a.set(xlabel=r"$\phi_1$ [deg]", title=t+r", $\pm$ / $\sqrt{B}$")
     ax[0].set_ylabel(r"v = $\Delta\phi_2$ - centre [deg]")
     fig.suptitle(f"Single-component local sky fits{' (no branch cut)' if HW_STRIP == 0 else f' (branch strip +-{HW_STRIP} excluded)'}; solid: local tracks, dashed: two-component main track; residual sd {chi.std():.2f}")
-    out = ROOT/f"plots/stream_sky_local{SUF}_maps.png"; fig.savefig(out, dpi=90); print(out.relative_to(ROOT))
+    out = rp(f"plots/stream_sky_local{SUF}_maps.png"); fig.savefig(out, dpi=90); print(out)
 
 
 if __name__ == "__main__":
