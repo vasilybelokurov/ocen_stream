@@ -1,109 +1,94 @@
-# Redetecting the omega Cen stream in Gaia DR4: plan (draft, 2026-12-03)
+# Omega Cen stream in Gaia DR4: pragmatic plan (v2, 2026-12-03)
 
-Status: PROPOSAL, not approved. Nothing has been queried yet.
+Status: PROPOSAL, not approved. Nothing queried yet. v1 and its review: docs/reviews/dr4_plan_fable_codex_20261203.md.
 
-## Goal
+## What DR4 can and cannot do here (from the review)
 
-Redo the DR3 detection (JOURNAL 2026-10-23/24: footprint query, cross-selection, data-driven masks, CMD mask, spline
-knots) on Gaia DR4, then use DR4 to test what DR3 could not settle.
+- Detection: in the current masks S/N rises only ~1.1x (Fable's forecast; masks set by intrinsic widths, not errors).
+- Gains: tighter track/width knots, a stream parallax (stream vs cluster ~4 sigma; gradient 1.5-2 sigma), and room for
+  physically narrower masks later.
+- Not decidable: 5.43 vs 5.76 kpc (10 uas against a 7-8 uas systematic floor).
+- Therefore: confirm the stream with frozen DR3 choices, re-derive the data vector from DR4, and make claims only from
+  fixed, pre-registered windows calibrated on many nulls. No adaptive-search significance, no member-free detection.
 
-## What DR4 changes for this stream
+## Principles (cheap versions of Codex's blocking items)
 
-Sources: papers/DR4_release (DPACP-297 content, DPACP-215 validation, DPACP-204 crowded fields) in the Gaia_DR4 reference
-pack; WSDB skill notes (`references/surveys/gaia_dr4.md`).
-
-| Item | DR3 | DR4 | Consequence |
-|---|---|---|---|
-| Baseline | 34 months | 66 months, ref_epoch 2017.5 | PM errors x0.38 (DPACP-297). At G 19-20 the PM error falls from ~0.4-0.6 to ~0.15-0.25 mas/yr, below the stream's pmra width (0.8-1.1) and close to the pmdec width (0.2-0.3) |
-| PM systematics | ~10-20 uas/yr | 3-4 uas/yr RMS on > 1 deg | negligible |
-| Parallax | ZP recipe (L21) | `parallax - tentative_parallax_bias` (mean bias -55 uas); systematics 7-8 uas on > 1 deg | stacked stream parallax per bin becomes useful, but the floor is ~8 uas = 4% at 0.2 mas |
-| Errors | as published | astrometric errors underestimated x1.3 (up to x4 at high RUWE) | inflating errors is a model choice: user decision (no ad hoc error inflation) |
-| Quality flag | ruwe | `unreliable_astrometry` (recommended), `astrometry_origin`, `blended` | use instead of / with ruwe |
-| Completeness | ~G 20.7 | G ~20.6 except extreme crowding | gain is in precision, not depth |
-| omega Cen core | missing | SIF crowded-field source table (857,693 sources; G only; astrometry >= 6x worse, 1-2 mas biases) | do not use SIF-CF stars (`astrometry_origin = 'crowded_field_source'`); the cluster mask stays |
-| Missing values | NaN | NULL | |
-| source_id | | may differ from DR3 | DR3 members via `gaia_dr4.dr3_neighbourhood` (probable match) |
-
-Expected gain: background in a PM window scales roughly with the window area. With per-star PM errors down by ~2.6x
-the stream's PM-space footprint at G > 19 shrinks by up to ~2x per axis, so S/N per bin should rise ~1.5-2x at the
-faint end (to be measured, not assumed).
-
-## WSDB constraints (from the skill; must hold for every query)
-
-- `gaia_dr4.gaia_source`: 2.0e9 rows, 1.36 TB; indexed only on source_id, random_index, (ra, dec), q3c. Every other
-  cut is applied to rows already selected by q3c.
-- Footprint ~1060 deg2 at b > 8; DR3 gave 12.1M rows at G < 20. Expect ~12-18M rows in DR4 (rough estimate, to measure).
-- Do the work on the server: `CREATE TABLE vasily.ocen_stream_fp_dr4 AS ...` with one `UNION ALL` branch per tile and
-  literal polygons (no LATERAL/VALUES), `statement_timeout` set, plan EXPLAINed first, foreground, no chunking or
-  parallel streams.
-- Download only what is needed. ~15 float32 columns x 15M rows ~ 1 GB: about 2 h at the measured off-site 0.15 MB/s.
-  Measure the link first; if slow, compute phi1/dphi2 and pre-cut on the server (see step 1).
-- Another of your sessions is currently running a `COPY vasily.s1_counts_dr4 TO STDOUT` on WSDB. Wait for it to finish
-  before the footprint pull.
+1. Every product carries the release in its path (`results/streams/dr4/...`); caches are keyed on a catalogue hash. One
+   module (`src/ocen_stream/release.py`) gives paths from `OCEN_RELEASE=dr3|dr4`. DR3 rerun through it must reproduce the
+   current DR3 products exactly (regression test) before any DR4 run.
+2. Typed ingestion: int64 ids, bool flags, text origin kept as a small int code, float32 data, NULL -> NaN with a count
+   per column logged.
+3. Claims (gap, upper branch, far end) come only from windows frozen before DR4 maps are looked at, with thresholds from
+   >= 50 null placements of the same windows.
 
 ## Steps
 
-### 0. Checks before any pull (minutes)
-- EXPLAIN the exact tile query (want Bitmap Index Scan on `gaia_dr4_gaia_source_q3c_ang2ipix_idx` for each branch).
-- Count one tile in DR3 and DR4 with the same cuts (G < 20, parallax cut) to measure the row ratio.
-- Measure the link (`pg_stat_activity` wait_event during a small `\copy`).
-- Check the omega Cen PM in DR4 against VB21 (-3.25, -6.75) from nominal (non-SIF) stars 20-40' from the centre.
-  The DPACP-204 Fig. 7 caption gives (-2.89, -5.76) for the crowded-field data. That is ~0.4 and ~1.0 mas/yr off VB21,
-  consistent with the stated 1-2 mas SIF-CF biases. It is one more reason to exclude SIF-CF stars, and nominal DR4
-  stars must reproduce VB21.
+### 0. Checks (about 1 h, no bulk transfer)
+- `pg_stat_activity`: no other own job running (one was running on 2026-12-03).
+- EXPLAIN the exact tile query (Bitmap Index Scan on q3c only).
+- One tile in DR3 and DR4: row counts; NULL counts of `tentative_parallax_bias` by `astrometry_origin`.
+- omega Cen 20-40' annulus: counts by `astrometry_origin` and G (it lies inside the SIF-CF region, 1.83 deg2).
+  Nominal-only cluster PM vs VB21 (-3.25, -6.75). If the annulus is depleted, use 40-60' for the CMD template.
+- Link speed (one small `\copy`).
 
-### 1. Server-side footprint table
-- Same footprint and cuts as DR3 (`gaia_footprint_query.py`): chord frame phi1 -8..32, |dphi2| < 15, b > 8, G < 20,
-  `(parallax - tentative_parallax_bias) - 3 parallax_error < 0.5`.
-- Extra columns: unreliable_astrometry, astrometry_origin, blended, ruwe, phot_bp/rp_mean_flux_over_error,
-  tentative_parallax_bias, phot_g_mean_flux_over_error.
-- A second version with G < 20.5 for a depth test (step 4).
-- Output `results/streams/gaia_footprint_dr4.npz`. Code: `gaia_footprint_query.py --release dr4` (one script, both
-  releases).
-- Optional, if the link is slow: rotate to (phi1, phi2) in SQL and download only stars within 5 mas/yr of the PM
-  track. Not the default, because the PM backgrounds use the full PM maps.
+### 1. Footprint table (server-side, one pull)
+- `vasily.ocen_fp_dr4`: same footprint as DR3, G < 20.5,
+  `(parallax - COALESCE(tentative_parallax_bias, -0.055)) - 3 parallax_error < 0.5`. Literal-polygon tiles with `UNION ALL`,
+  deduplicated by source_id and trimmed to the exact footprint on the server (phi1/dphi2 in SQL, checked against Python on
+  1e4 stars to < 1e-6 deg).
+- Columns: DR3 set + parallax_pmra_corr, parallax_pmdec_corr, tentative_parallax_bias, unreliable_astrometry,
+  astrometry_origin, blended, phot fluxes over error.
+- Download once to `results/streams/dr4/gaia_footprint.npz` (cached; rerun-safe). G < 20 vs 20.5 is a local cut.
+- Also: DR3 member matches via `dr3_neighbourhood` (probable match; multiplicity checked).
 
-### 2. Rerun the DR3 pipeline unchanged on DR4
-- In order: `gaia_footprint_plots`, `gaia_cross_selection`, `stream_masks` (marked + orbit start), `gaia_cmd_mask` (template
-  rebuilt from the DR4 omega Cen annulus, non-SIF stars), `stream_dm_fit`, `stream_iterate`, `stream_spline_fit`. Each
-  needs a `--release` switch and DR4 cuts (`NOT unreliable_astrometry`, `astrometry_origin <> 'crowded_field_source'`).
-- Errors as published (x1.3 inflation only if you decide so).
-- Compare DR3 and DR4 per spline knot (sky track, width, pmra, pmdec), plot both over the data maps.
+### 2. Pre-registration (commit before any DR4 map)
+- `docs/STREAM_DR4_PREREG.md` + `configs/dr4_prereg.json`:
+  - Tier A forecast per bin (Fable): S/N 7.8 (14-18), 19.3 (18-22), 17.3 (22-26), 4.5 (26-30), 0.4-1.4 (6-14).
+  - Fixed windows: gap 6-14; upper branch dphi2 +2.5..+4.5 at phi1 14-23.5 (DR3 +105); far end 26-30 with dm both clipped
+    quadratic and the -1.0 extrapolation.
+  - Null set: >= 50 placements (PM shifts >= 6 mas/yr in pmra and/or pmdec, sky offsets avoiding the stream and b < 10).
+    Threshold = null 99.9th percentile of the same statistic (or 3 sigma if the nulls are Gaussian).
+  - Parallax: estimator (mixture likelihood), bins, control bands, expected values (0.184 cluster; 0.213/0.235/0.260).
+  - Track comparison statistic and its expectation (below).
 
-### 3. Member-free detection (the DR3 failure, JOURNAL 2026-10-23 "--free: FAILS")
-- Rerun the free start (2-D PM excess peaks, continuity tracking, no anchor) and the orbit start on DR4.
-- Null tests: PM-shifted tracks (+3 and +6 mas/yr in pmra), mirrored dphi2.
+### 3. Tier A: DR4 in the frozen DR3 selection (about 1 day)
+- Frozen: frame, bins, tracks, k=2 masks, CMD mask, dm relation. DR4 photometry dereddened as DR3.
+- Counts, B and S/N per bin, with and without `NOT unreliable_astrometry`.
+- Pass: every bin with DR3 S/N > 5 detected; S/N consistent with the forecast (within the S/N's own Poisson scatter).
+  This is the redetection result.
 
-### 4. Questions DR3 left open, each with a stated test
-- **Gap at phi1 6-14**: S/N in the k=2 masks per 4-deg bin (DR3: 1.5 at 6-10, 5.9 at 10-14).
-- **Upper branch (phi1 14-23, dphi2 +2..+4)**: excess with both PM masks (DR3: +105, 4.8 sigma formal). Also test
-  whether its PM differs from the lower branch, which DR3 could not resolve.
-- **Far end phi1 > 27**: DR3 had the 26-30 bin rejected (S/N 1.7) and the dm relation held flat beyond 24.
-- **Distance gradient from stacked parallaxes**: weighted mean of `parallax - tentative_parallax_bias` per bin, stream
-  minus off-stream control, compared with the CMD dm relation. Reported against the 7-8 uas floor. The cluster's own DR4
-  parallax bears on the 5.43 vs 5.76 kpc tension (0.184 vs 0.174 mas: a 10 uas difference, at the systematic floor).
-- **Depth**: G < 20 vs G < 20.5 S/N per bin.
+### 4. Tier B: DR4 measurements (2-3 days)
+- Order (Codex's dependency graph): dereddening -> photometric-error cache -> CMD template from nominal DR4 stars
+  (MIST colour shift and extinction coefficients re-derived) -> masks from the ORBIT start (not hand marks), width floors
+  lowered to 0.05 mas/yr -> dm fit and iteration (stop on non-convergence) -> spline knots.
+- Compare absolute tracks (pmra, pmdec, sky, widths) on a common phi1 grid. Because DR3 and DR4 share stars and data,
+  expect var(diff) ~ s3^2 - s4^2. Pass: chi2 of the differences with that variance consistent with n; tracks shifting by
+  more than 3 sigma of that are flagged and looked at, not fixed.
+- Plots: DR3 vs DR4 tracks over the DR4 cross-selection maps (data, model, residual).
 
-### 5. Deliverables and next decisions
-- DR4 spline knots + covariance in the same format as the DR3 data vector.
-- Plots: DR3 vs DR4 cross-selection maps, knot comparison, parallax gradient.
-- Journal entry. Commit scripts (no local paths: `$OCEN_CATALOGUES` / env vars).
-- Decisions for you: (a) adopt DR4 knots as the fit data vector; (b) error inflation x1.3 or not; (c) a refit on CSD3
-  with the DR4 data vector (~40-60 GPU-h, as the main run).
+### 5. Fixed-window tests and parallax (1 day)
+- Gap, upper branch, far end: statistic in the frozen windows vs the null distribution (step 2 threshold).
+- Parallax: mixture likelihood (stream + background from control bands), MS + RGB stars, raw and bias-corrected parallax,
+  per bin. Report: stream minus cluster, gradient, and per-bin values vs the CMD distances. Error scale eta measured from
+  QSOs in the footprint (`qso_candidates`), reported; applied only if you approve.
+- The DR3 stack is run first as a baseline (Fable's numbers above).
 
-## Acceptance criteria
+### 6. Output and decisions
+- DR4 data vector (knots + covariance, DR3 format) in `results/streams/dr4/`; journal entry; review by Fable + Codex of the
+  tier B and step 5 results before any use.
+- Your decisions after that: adopt DR4 knots for a refit on CSD3 (~40-60 GPU-h); narrower physical masks (PM along/across
+  the track) as the next detection gain.
 
-| Test | Pass |
-|---|---|
-| Pipeline rerun on DR4 | knots agree with DR3 within combined errors (chi2 per observable ~ n_knots) and DR4 errors smaller |
-| S/N gain | per-bin S/N in masks >= DR3 in every accepted bin at phi1 14-26 |
-| Member-free start | marked and free/orbit starts agree within 0.3 mas/yr and 0.3 deg in every >= 4 sigma bin |
-| Nulls | no bin accepted for shifted tracks |
-| Branch / gap / far end | reported as S/N with null-calibrated significance; no claim below 5 sigma |
+## Deferred (and why)
 
-## Open questions for you
+- Member-free detection: DR3 failure was background-systematic; DR4 does not change it (Fable). Revisit only with
+  area-corrected backgrounds.
+- Full injection-before-selection programme and global calibration of the adaptive search (Codex): needed only if claims
+  come from the adaptive search. Here claims come from fixed windows. Before DR4 knots enter a refit: one injection test of
+  tier B (a model stream injected into the catalogue, full tier B rerun, recovery of the knots).
+- Separate G < 20.5 analysis: one pull, local cut; S/N gain beyond G 19.5 is nil in the current masks.
 
-1. G limit: keep G < 20 (direct DR3 comparison), or go to 20.5 from the start?
-2. Should step 4 (gap, branch, far end, parallax) be pre-registered in the journal before any DR4 maps are looked at,
-   as was done for the DR3 second-branch search?
-3. The x1.3 error inflation recommended by DPACP-215: use it in the knot errors or not?
+## Decision needed now
+
+Error scale (x1.3, or eta from QSOs): it affects only parallax and width errors. Proposed: measure and report, do not apply
+without your OK.
