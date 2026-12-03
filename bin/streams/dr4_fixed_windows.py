@@ -94,7 +94,8 @@ def main():
             N = int((win & pm).sum()); nw = int(win.sum())
             mid =np.median(cen0)+off                                      # a side counts if >= half its band is in the footprint
             use = (mid-0.5*sum(BAND) > -EDGE, mid+0.5*sum(BAND) < EDGE)    # (2026-12-03: a sliver at the edge gave noisy fractions)
-            fr = [(s & pm).sum()/s.sum() for s, ok_ in zip((lo_, hi_), use) if ok_ and s.sum() >= 100]
+            use = tuple(ok_ and s.sum() >= 100 for s, ok_ in zip((lo_, hi_), use))   # same eligible sides for both estimators (Codex)
+            fr = [(s & pm).sum()/s.sum() for s, ok_ in zip((lo_, hi_), use) if ok_]
             band = (lo_ & use[0]) | (hi_ & use[1])
             if not fr:
                 return None

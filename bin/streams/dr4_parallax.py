@@ -35,11 +35,12 @@ GRID = np.arange(-0.3, 0.8, 0.0005)
 
 def posterior(p, e, gmag, f, pbg_by_g):
     """Mixture posterior on GRID (flat prior). pbg_by_g: list of (glo, ghi, kde)."""
-    pb = np.empty(p.size)
+    pb = np.full(p.size, np.nan)
     for lo, hi, kde in pbg_by_g:
         m = (gmag >= lo) & (gmag < hi)
         if m.any():
             pb[m] = kde(p[m])
+    assert np.isfinite(pb).all(), "background density missing for some stars"
     lnL = np.zeros(GRID.size)
     for j in range(0, p.size, 2000):
         s = slice(j, j+2000)
@@ -101,8 +102,10 @@ def main():
                 fs = 0.5*((lo_ & pm).sum()/lo_.sum()+(hi_ & pm).sum()/hi_.sum()); Ntot = (c & on & pm).sum(); Bs = (c & on).sum()*fs
                 f = max(Ntot-Bs, 0)/Ntot
                 w_on, w_bg = c & on & pm & ok, c & band & pm & ok
-                kdes = [(lo, hi, gaussian_kde(P[w_bg & (D["g"] >= lo) & (D["g"] < hi)])) for lo, hi in GB
-                        if (w_bg & (D["g"] >= lo) & (D["g"] < hi)).sum() > 20]
+                # G bins with <= 20 background stars use the pooled KDE (Codex review: their stars got uninitialised densities)
+                pooled = gaussian_kde(P[w_bg])
+                kdes = [(lo, hi, gaussian_kde(P[w_bg & (D["g"] >= lo) & (D["g"] < hi)]) if (w_bg & (D["g"] >= lo) & (D["g"] < hi)).sum() > 20
+                         else pooled) for lo, hi in GB]
                 mu, sd, w = posterior(P[w_on], D["parallax_error"][w_on], D["g"][w_on], f, kdes)
                 key = f"{a}..{b}"; post[(sname, vname, key)] = w
                 res["bins"].setdefault(sname, {}).setdefault(vname, {})[key] = dict(
