@@ -33,6 +33,8 @@ from scipy.optimize import minimize_scalar
 
 TAG = sys.argv[sys.argv.index("--masks")+1] if "--masks" in sys.argv else ""
 BINS = [(a, a+4) for a in range(-2, 30, 4)]
+FIXED_BINS = ([float(v) for v in sys.argv[sys.argv.index("--fixed-bins")+1].split(",")] if "--fixed-bins" in sys.argv else None)
+# --fixed-bins 0,4,8,...: accepted set fixed by the caller (DR4 iteration amendment 2026-12-03); the null is then a diagnostic only
 EC = np.arange(0.3, 1.4001, 0.03); EG = np.arange(15.5, 19.6001, 0.1)
 DGRID = 0.02; HALF = 0.5; G_SPLIT = 17.8; DM_REF_SLOPE = -0.0266   # FROZEN reference line (Fable 2026-10-23, anchored template fit):
 # sets each bin's dm grid centre, faint domain edge and MS/TO split, so the measurement does not move with the iterated relation
@@ -139,7 +141,7 @@ def main():
         c = 0.5*(a0+a1); dm0 = dm_ref(c); dmc = dm_rel(c); D = domain(dm0); Hn, B, h = hess_on_bg(S, R, sel, a0, a1)
         res = {k: profile(Hn, B, clus, dm0, m) for k, m in D.items()}
         nul = max((profile(*hess_on_bg(S, R, sn, a0, a1)[:2], clus, dm0, D["all"]) for sn in nulls), key=lambda r_: r_["sig"])
-        acc = res["all"]["sig"] >= 3 and nul["sig"] < 2 and not res["all"]["edge"]
+        acc = (res["all"]["sig"] >= 3 and nul["sig"] < 2 and not res["all"]["edge"]) if FIXED_BINS is None else (float(c) in FIXED_BINS)
         mc = ms_centring(S, R, sel, a0, a1, MSK)
         rows.append(dict(phi1=c, dm0=dm0, dm_current=dmc, accepted=acc, null_sig=nul["sig"], null_dm=nul["dm"], msc_dm=mc["dm"], msc_err=mc["err"], msc_fail=mc["fail"], **{f"{k}_{q}": v[q] for k, v in res.items() for q in ("dm", "lo", "hi", "A", "sig", "edge")}))
         r = res["all"]; print(f"phi1 {a0}-{a1}: dm {r['dm']:+.2f} [{r['lo']:+.2f}, {r['hi']:+.2f}] A {r['A']:.0f} sig {r['sig']:.1f}{' EDGE' if r['edge'] else ''} | "
@@ -162,13 +164,18 @@ def main():
     cq = np.polyfit(X, Y, 2, w=1/E); chi2q = float(np.sum(((Y-np.polyval(cq, X))/E)**2))
     poly = dict(form="poly", coef=[float(v) for v in cq], phi1_lo=-2., phi1_hi=30., chi2=chi2q, dof=len(X)-3, accepted=X.tolist(),
                 note="quadratic through the accepted bins (user 2026-10-23: the mask line must go through the points); phi1 clipped to [-2, 30]")
+    Aq = np.vstack([X, X**2]).T; Wq = 1/E**2; covq = np.linalg.inv(Aq.T@(Aq*Wq[:, None])); aq = covq@(Aq.T@(Wq*Y))
+    chi2aq = float(np.sum(((Y-Aq@aq)/E)**2))
+    anq = dict(form="anchored_quad", a=float(aq[0]), b=float(aq[1]), cov=covq.tolist(), phi1_min=0., phi1_max=30., chi2=chi2aq, dof=len(X)-2,
+               accepted=X.tolist(), coef=[float(aq[1]), float(aq[0]), 0.], note="dm = a p + b p^2, p = clip(phi1, 0, 30) (DR4 iteration amendment 2026-12-03)")
+    print(f"anchored quadratic: dm = {aq[0]:+.5f} phi1 {aq[1]:+.6f} phi1^2; chi2 {chi2aq:.1f} for {len(X)-2} dof", flush=True)
     print(f"quadratic: dm = {cq[2]:+.3f} {cq[1]:+.5f} phi1 {cq[0]:+.6f} phi1^2; chi2 {chi2q:.1f} for {len(X)-3} dof; at 0/8/16/24/28: "
           + " ".join(f"{np.polyval(cq, p_):+.2f}" for p_ in (0, 8, 16, 24, 28)), flush=True)
     print(f"anchored linear (errors x{ERR_INFL:g}): dm = {slope:+.4f} +- {slope_err:.4f} x clip(phi1, 0, {X.max():g}); chi2 {chi2a:.1f} for {len(X)-1} dof", flush=True)
     fig.suptitle(f"dm profile likelihood per phi1 bin (Poisson CMD fit, cluster template, masks: {'orbit start' if TAG else 'marked start'}); "
                  f"anchored relation dm = {slope:+.4f} phi1 (to phi1 {X.max():g})")
     out = rp(f"plots/stream_dm_fit{'_' + TAG if TAG else ''}.png"); fig.savefig(out, dpi=90); plt.close(fig)
-    json.dump(dict(bins=rows, relation=dict(coef=[float(cf[0]), float(cf[1])], cov=np.asarray(cov).tolist(), chi2=chi2, accepted=X.tolist()), relation_anchored=anch, relation_poly=poly,
+    json.dump(dict(bins=rows, relation=dict(coef=[float(cf[0]), float(cf[1])], cov=np.asarray(cov).tolist(), chi2=chi2, accepted=X.tolist()), relation_anchored=anch, relation_poly=poly, relation_anchored_quad=anq,
                    masks=f"stream_masks{'_' + TAG if TAG else ''}.json", old_relation=coef0),
               open(rp(f"results/plot_data/stream_dm_fit{'_' + TAG if TAG else ''}.json"), "w"), indent=1)
     print(out.relative_to(ROOT), flush=True)

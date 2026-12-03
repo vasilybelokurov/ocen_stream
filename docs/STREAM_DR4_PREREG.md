@@ -59,3 +59,5 @@ computed. The user chose this option (Fable's) on 2026-12-03. Results under it a
 - Exploratory claim only if Z' > threshold for both estimators. Same windows as above (gap, upper, far end and its dm variant).
 - Diagnostic, no threshold: the cross-stream profile (dphi2 - lower track, phi1 14-23.5) in the PM + CMD selection minus the
   scaled PM-shifted profile, to tell a separate upper branch from the wing of the main stream (Fable review, finding 3).
+- Implementation note (2026-12-03, found on the first run): far-end placements with PM shifts of 10-12 mas/yr can have B = 0;
+  B is floored at 1 star in Z' and in s, as in the raw Z (sqrt(max(B, 1))).

@@ -285,6 +285,8 @@ def dm_of(P, u):
     R = P["dm_relation"]; u = np.asarray(u, float)
     if R.get("form") == "poly":                                   # free low-degree polynomial on clip(phi1, phi1_lo, phi1_hi)
         return np.polyval(R["coef"], np.clip(u, R["phi1_lo"], R["phi1_hi"]))
+    if R.get("form") == "anchored_quad":                         # dm = a p + b p^2, p = clip(phi1, phi1_min, phi1_max) (DR4, 2026-12-03)
+        p_ = np.clip(u, R.get("phi1_min", 0.), R["phi1_max"]); return R["a"]*p_+R["b"]*p_**2
     if R.get("form") == "anchored_linear":
         return R["slope"]*np.clip(u, R.get("phi1_min", 0.), R["phi1_max"])
     return np.minimum(np.polyval(R["coef"], u), 0.)

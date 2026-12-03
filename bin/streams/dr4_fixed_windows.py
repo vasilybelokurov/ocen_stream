@@ -36,6 +36,13 @@ K, BAND, EDGE = 2.0, (5.0, 14.0), 15.0
 SHIFTS = [(a, d) for a in (-9, -6, 6, 9) for d in (-6, -3, 0, 3, 6)]   # |shift| >= 6; pure-pmdec shifts excluded (prereg: 20)
 OFFSETS = (0.0, -10.0, 10.0, 12.0)
 assert len(SHIFTS) == 20
+A1 = "--amend1" in sys.argv          # prereg Amendment 1 (post hoc, exploratory): PM-shift-only nulls at offset 0
+if A1:
+    _g = np.arange(-12, 12.01, 1.5)
+    SHIFTS = [(float(a), float(d)) for a in _g for d in _g if abs(a) >= 6 and 6 <= np.hypot(a, d) <= 12]
+    OFFSETS = (0.0,)
+    assert len(SHIFTS) == 90, len(SHIFTS)
+TAG = "_amend1" if A1 else ""
 
 
 def upper_limit(N, B, cl=0.95):
@@ -52,6 +59,40 @@ def farend_variant_json():
     P["dm_relation"] = dict(form="poly", coef=[slope, -1.0-28*slope], phi1_lo=-2.0, phi1_hi=40.0,
                             note=f"far-end variant (prereg): linear from dm_frozen(24) = {d24:.3f} to -1.0 at phi1 28; valid for phi1 26-30 only")
     f = rp("results/plot_data/gaia_cmd_mask_farend_variant.json"); f.write_text(json.dumps(P, indent=1)); return f, d24, slope
+
+
+def cross_profile(v, u, fin, dra, dde, wid, tl, cen0, grid, M):
+    """Amendment 1 diagnostic: profile across the stream, v = dphi2 - lower track, phi1 14-23.5, stars in the real PM masks vs the
+    mean of the PM-shifted masks scaled to the real counts in the control ranges v in [-10, -6] and [7, 11]."""
+    E = np.arange(-10, 11.01, 0.5); c = 0.5*(E[1:]+E[:-1])
+    pm = lambda sh: fin & (np.abs(dra-sh[0]) < wid["pmra"]) & (np.abs(dde-sh[1]) < wid["pmdec"])
+    H = np.histogram(v[pm((0, 0))], E)[0].astype(float)
+    Hn = np.mean([np.histogram(v[pm(sh)], E)[0] for sh in SHIFTS], axis=0)
+    ctrl = ((c > -10) & (c < -6)) | ((c > 7) & (c < 11)); sc = H[ctrl].sum()/Hn[ctrl].sum()
+    sw_c = np.interp(u, grid, M["sky_window"]["centre"])-tl(u); sw_h = np.interp(u, grid, M["sky_window"]["half_width"])
+    return dict(edges=E.tolist(), real=H.tolist(), bg=(sc*Hn).tolist(), scale=float(sc),
+                main_window=(float(np.median(sw_c-sw_h)), float(np.median(sw_c+sw_h))), upper_window=(2.5, 4.5))
+
+
+def plot_amend1(res, windows):
+    """Z' of each window against its 90 PM-shifted nulls (both backgrounds) + the upper-branch cross-stream profile."""
+    fig, ax = plt.subplots(2, 5, figsize=(21, 7.5), constrained_layout=True)
+    for j, w in enumerate(windows):
+        for i, est in enumerate(("pool", "side")):
+            r = res[w][est]; a = ax[i, j]
+            a.hist(r["Zp_nulls"], bins=20, color="0.6", label=f"90 PM-shifted nulls (s = {r['s_frac']:.2f})")
+            a.axvline(r["Zp_null_max"], color="k", ls="--", label=f"null max {r['Zp_null_max']:.1f}")
+            a.axvline(r["Zp_real"], color="C3", lw=2, label=f"real Z' = {r['Zp_real']:.1f} (p = {r['p_emp']:.3f})")
+            a.set(title=f"{w}, B_{est}", xlabel=r"Z' = (N-B)/$\sqrt{B+(sB)^2}$", ylabel="placements"); a.legend(fontsize=7)
+    P = res["upper_profile"]; E = np.array(P["edges"]); c = 0.5*(E[1:]+E[:-1]); H, Bg = np.array(P["real"]), np.array(P["bg"])
+    a = ax[0, 4]; a.step(c, H, where="mid", color="k", label="real PM masks"); a.step(c, Bg, where="mid", color="0.5", label="PM-shifted masks (scaled)")
+    a.set(xlabel=r"$\Delta\phi_2$ - lower-branch track [deg]", ylabel="stars / 0.5 deg", title=r"cross-stream profile, $\phi_1$ 14-23.5"); a.legend(fontsize=7)
+    a = ax[1, 4]; a.errorbar(c, H-Bg, np.sqrt(np.maximum(Bg, 1)), fmt="o", ms=3, color="k")
+    a.axhline(0, color="0.6", lw=0.8)
+    a.axvspan(*P["main_window"], color="C0", alpha=0.15, label="main sky window (median)"); a.axvspan(*P["upper_window"], color="C1", alpha=0.25, label="upper window")
+    a.set(xlabel=r"$\Delta\phi_2$ - lower-branch track [deg]", ylabel="excess stars / 0.5 deg", title="excess (real - shifted)"); a.legend(fontsize=7)
+    fig.suptitle(f"Gaia {REL.upper()}, prereg Amendment 1 (post hoc, exploratory): fixed windows vs 90 PM-shifted nulls on the same sky")
+    f = rp("plots/fixed_windows_nulls_amend1.png"); fig.savefig(f, dpi=105); print(f)
 
 
 def main():
@@ -125,17 +166,31 @@ def main():
                       pass_=bool(r_["threshold"] is not None and real[f"Z_{est}"] > r_["threshold"]),
                       S95=upper_limit(real["N"], real[f"B_{est}"]))
             out[est] = r_
+        if A1:                                          # Z' with fractional background scatter s from the same nulls
+            for est in ("pool", "side"):
+                Nn = np.array([n["N"] for n in nulls], float); Bn = np.maximum([n[f"B_{est}"] for n in nulls], 1.0)   # B >= 1, as in raw Z
+                s2 = max(0.0, float(np.var((Nn-Bn)/Bn, ddof=1)-np.mean(1/Bn))); sfr = np.sqrt(s2)
+                zp = (Nn-Bn)/np.sqrt(Bn+s2*Bn**2); B = max(real[f"B_{est}"], 1.0); zr = (real["N"]-B)/np.sqrt(B+s2*B**2)
+                out[est].update(s_frac=sfr, Zp_real=float(zr), Zp_null_max=float(zp.max()), Zp_nulls=zp.tolist(),
+                                p_emp=float((1+np.sum(zp >= zr))/(1+len(zp))), pass_=bool(zr > zp.max()))
         out["detected"] = bool(out["pool"]["pass_"] and out["side"]["pass_"])
         res[wname] = out
         print(f"{wname:15s} N={real['N']:5d}  B_pool={real['B_pool']:7.1f} Z={real['Z_pool']:5.2f} thr={out['pool']['threshold']} | "
               f"B_side={real['B_side']:7.1f} Z={real['Z_side']:5.2f} thr={out['side']['threshold']} | nulls {len(nulls)} "
               f"(mean/sd pool {out['pool']['null_mean']:.2f}/{out['pool']['null_sd']:.2f}, side {out['side']['null_mean']:.2f}/{out['side']['null_sd']:.2f}) "
               f"-> {'DETECTED' if out['detected'] else 'not detected'}; S95 pool/side {out['pool']['S95']:.0f}/{out['side']['S95']:.0f}", flush=True)
+        if A1:
+            print("   amend1: " + " | ".join(f"{e}: s {out[e]['s_frac']:.3f} Z' {out[e]['Zp_real']:.2f} vs null max {out[e]['Zp_null_max']:.2f} p {out[e]['p_emp']:.3f}"
+                                         for e in ("pool", "side")), flush=True)
+        if A1 and wname == "upper":
+            res["upper_profile"] = cross_profile(x-tl(u), u, fin, dra, dde, wid, tl, cen0, grid, M)
     res["far_end_claim"] = bool(res["farend"]["detected"] and res["farend_variant"]["detected"])
     res["meta"] = dict(release=REL, farend_variant=dict(dm24_frozen=d24, slope=slope, dm28_frozen=float(dm_of(P3, [28.0])[0])),
                        shifts=SHIFTS, offsets=OFFSETS, band=BAND, edge=EDGE,
                        notes="bands cut at |dphi2| = 15 (one-sided band -> B_side from that side); upper bands not cleared of the lower branch")
-    out = rp("results/plot_data/fixed_windows.json"); json.dump(res, open(out, "w"), indent=1, default=float); print(out)
+    out = rp(f"results/plot_data/fixed_windows{TAG}.json"); json.dump(res, open(out, "w"), indent=1, default=float); print(out)
+    if A1:
+        plot_amend1(res, windows); return
     fig, ax = plt.subplots(2, 4, figsize=(17, 7), constrained_layout=True)
     for j, w in enumerate(windows):
         for i, est in enumerate(("pool", "side")):
@@ -145,7 +200,7 @@ def main():
                 a.axvline(res[w][est]["threshold"], color="k", ls="--", label=f"threshold ({res[w][est]['rule']}) {res[w][est]['threshold']:.1f}")
             a.set(title=f"{w}, B_{est}: {len(z)} null placements", xlabel="Z = (N - B)/sqrt(B)", ylabel="placements"); a.legend(fontsize=7)
     fig.suptitle(f"Gaia {REL.upper()}: pre-registered fixed windows vs nulls (PM shifts >= 6 mas/yr x sky offsets)")
-    f = rp("plots/fixed_windows_nulls.png"); fig.savefig(f, dpi=110); print(f)
+    f = rp(f"plots/fixed_windows_nulls{TAG}.png"); fig.savefig(f, dpi=110); print(f)
 
 
 if __name__ == "__main__":
