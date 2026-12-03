@@ -130,6 +130,8 @@ def main():
     med_sg = np.array([np.nanmedian(sg[rnd & (graw >= a) & (graw < a+0.1)]) for a in Gb[:-1]])
     sc_all = np.where(np.isfinite(sc), sc, np.interp(graw, gcen, med_sc)); sg_all = np.where(np.isfinite(sg), sg, np.interp(graw, gcen, med_sg))
     dpm = np.hypot(raw["pmra"]-MU[0], raw["pmdec"]-MU[1]); ann = (sep > 20) & (sep < 40) & (raw["ruwe"] < 1.4) & has & np.isfinite(c0)
+    if "origin" in raw:                              # DR4: no SIF crowded-field astrometry (origin code 2; 1-2 mas biases)
+        ann &= raw["origin"] != 2
     C, F = ann & (dpm < 0.7), ann & (dpm > 1.5) & (dpm < 3.0)
     print(f"cluster {C.sum()}, control {F.sum()}", flush=True)
     M = CMDMask(dict(dc_ms=[0., 0., 0.], dc_rgb=0., dG_sgb=0., sgb_c=(0., 0.), s_ms=[0., 0.03], s_ms_min=0.01, s_rgb=0.03, s_sgb=0.1))
@@ -288,7 +290,7 @@ def dm_of(P, u):
     return np.minimum(np.polyval(R["coef"], u), 0.)
 
 
-def cmd_pass(k=2.0, g_bright=G_BRIGHT):
+def cmd_pass(k=2.0, g_bright=G_BRIGHT, json_path=None):
     """Boolean over the raw footprint catalogue (stars brighter than template-frame G0 = g_bright, i.e. the RGB, excluded) (results/streams/gaia_footprint_dr3.npz order): inside the CMD mask (k, dm relation
     and segment parameters from results/plot_data/gaia_cmd_mask.json; photometric errors = median sigma(G) of the footprint).
     Cached in results/streams/gaia_cmd_pass_<tag>.npy, keyed by a hash of the json content (was its mtime in integer seconds:
@@ -296,7 +298,7 @@ def cmd_pass(k=2.0, g_bright=G_BRIGHT):
     and order; Codex review dr4_plan_fable_codex_20261203: a cache hit was returned without checking the catalogue)."""
     import hashlib
     from ocen_stream.release import catalogue_hash
-    txt = (rp("results/plot_data/gaia_cmd_mask.json")).read_text(); P = json.loads(txt)
+    txt = Path(json_path or rp("results/plot_data/gaia_cmd_mask.json")).read_text(); P = json.loads(txt)   # json_path: e.g. the frozen DR3 mask
     raw = np.load(fp_catalogue())
     tag = f"k{k:g}_gb{g_bright:g}_{hashlib.sha1(txt.encode()).hexdigest()[:12]}_{catalogue_hash(raw['source_id'])}"
     f = rp(f"results/streams/gaia_cmd_pass_{tag}.npy")

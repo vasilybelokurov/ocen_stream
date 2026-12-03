@@ -59,10 +59,15 @@ K_ITER, K_FINAL, NIT = 2.5, 2.0, 6
 CAP = dict(pmra=1.5, pmdec=1.5, dphi2=2.5)              # width caps
 DAMP, SIG_MIN = 0.5, 4.0                                # damped track updates; bins accepted at >= 4 sigma
 FLOOR = dict(pmra=0.15, pmdec=0.15, dphi2=0.3)   # zero-width spikes on noise (null test) -> floors; floor-collapsed bins not used
+if REL == "dr4":                                 # DR4 plan tier B: PM errors x0.38, so narrower intrinsic widths are resolvable
+    FLOOR.update(pmra=0.05, pmdec=0.05)
 OSTART = "--orbit-start" in sys.argv        # PM tracks started on omega Cen's orbit (McMillan17), no anchoring, default fit settings
+OSTART_FLAG = OSTART
+if REL == "dr4" and not ("--marked-start" in sys.argv or "--free" in sys.argv or "--null" in sys.argv):
+    OSTART = True                           # DR4 default (plan tier B): orbit start, outputs without suffix
 FREE = "--free" in sys.argv
 NULL = "--null" in sys.argv                 # pmra start displaced by +3 mas/yr (anchored there): no pmra bin should be accepted
-SUF = "_orbitstart" if OSTART else ("_free" if FREE else ("_null" if NULL else ""))
+SUF = "_orbitstart" if OSTART_FLAG else ("_free" if FREE else ("_null" if NULL else ""))
 SKY_MIN = 13.0                              # sky fits at phi1 >= 13 only (earlier bins never consistently >= 4 sigma; one lone accepted bin
                                             # threw the track spline around)
 POOL_HW = (3.0, 5.0)                        # multi-scale acceptance: a PM bin failing on its own is refitted on +-3 then +-5 deg

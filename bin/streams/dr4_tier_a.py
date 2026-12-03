@@ -65,7 +65,7 @@ def main():
     raw = np.load(fp_catalogue())
     M = json.loads(shared("results/plot_data/stream_masks.json").read_text()); grid = np.array(M["grid"])
     lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]).astype(float)
-    cp = cmd_pass(2.0); keep = cp & ~gc_masked(lg, raw["b"].astype(float))
+    cp = cmd_pass(2.0, json_path=shared("results/plot_data/gaia_cmd_mask.json")); keep = cp & ~gc_masked(lg, raw["b"].astype(float))
     print(f"DR4 catalogue {len(cp)}, CMD pass {cp.sum()}, + GC masks {keep.sum()}", flush=True)
     D = {k: raw[k][keep].astype(float) for k in ("phi1", "dphi2", "pmra", "pmdec", "pmra_error", "pmdec_error", "g")}
     D["unrel"] = raw["unreliable_astrometry"][keep] if "unreliable_astrometry" in raw.files else np.zeros(keep.sum(), np.int8)

@@ -55,6 +55,8 @@ def template(D, g0, c0):
     sep = np.degrees(np.arccos(np.clip(np.sin(np.radians(D["dec"]))*np.sin(np.radians(OC[1]))+np.cos(np.radians(D["dec"]))*np.cos(np.radians(OC[1]))
                                        *np.cos(np.radians(D["ra"]-OC[0])), -1, 1)))*60
     k = (sep > 20) & (sep < 40) & (np.hypot(D["pmra"]-MU[0], D["pmdec"]-MU[1]) < 0.7) & np.isfinite(c0)
+    if "origin" in D:                                 # DR4: no SIF crowded-field astrometry (origin code 2)
+        k &= D["origin"] != 2
     H = np.histogram2d(c0[k], g0[k], (EC, EG))[0]; Hs = gaussian_filter(H, 1.5)
     s = np.sort(Hs.ravel())[::-1]; cum = np.cumsum(s)/s.sum(); lev = s[np.searchsorted(cum, LEVEL)]
     M = Hs >= lev; Tfit = Hs.copy(); Tfit[:, 0.5*(EG[1:]+EG[:-1]) > GLIM_T] = 0; Tfit /= Tfit.sum()
