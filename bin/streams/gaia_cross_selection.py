@@ -23,6 +23,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 from scipy.interpolate import CubicSpline
@@ -33,7 +34,7 @@ BW = 2.0; C1 = np.arange(-6, 31, BW)+BW/2                        # 2-deg phi1 bi
 
 
 def load():
-    D = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz"))
+    D = dict(np.load(fp_catalogue()))
     lg = np.where(D["l"] > 180, D["l"]-360, D["l"]).astype(float); keep = ~gc_masked(lg, D["b"].astype(float))
     return {k: v[keep].astype(np.float64) if v.dtype.kind == "f" else v[keep] for k, v in D.items()}
 
@@ -78,7 +79,7 @@ def main():
     pmsel = (np.abs(pa-sa(u)) < W_PM) & (np.abs(pd-sd(u)) < W_PM)
     sx = lambda q: np.zeros_like(np.asarray(q, float))                                  # sky mask around the frame track
     json.dump(dict(pm_knots={f"{c:g}": p for c, p in peaks.items()}, w_pm=W_PM, w_sky=W_SKY, sky_track="dphi2 = 0 (chord frame)"),
-              open(ROOT/"results/plot_data/gaia_xsel_tracks.json", "w"), indent=1)
+              open(rp("results/plot_data/gaia_xsel_tracks.json"), "w"), indent=1)
     skysel = np.abs(x-sx(u)) < W_SKY; selA = np.abs(pa-sa(u)) < W_PM; selD = np.abs(pd-sd(u)) < W_PM
     offsky = (np.abs(x-sx(u)) > 4) & (np.abs(x-sx(u)) < 12)
     # area scaling of the off-sky bands (fraction of the 16-deg band inside the footprint vs the 4-deg on band), per phi1 bin
@@ -118,7 +119,7 @@ def main():
         a_.set_xlabel(r"$\phi_1$ [deg]")
     fig.suptitle("Gaia DR3 (G < 20, parallax cut, GC masks): each panel selected by the masks of the other projections (blue bands); "
                  "right column: masks and STREAMFINDER members", fontsize=11)
-    fig.savefig(ROOT/f"plots/gaia_xsel{tag}.png", dpi=105); plt.close(fig)
+    fig.savefig(rp(f"plots/gaia_xsel{tag}.png"), dpi=105); plt.close(fig)
     if tag:
         return
     # CMDs: all three masks, on minus off-sky (field-ratio scaled)
@@ -135,7 +136,7 @@ def main():
         a_.invert_yaxis() if a_ is ax[0] else None
     ax[0].set_ylabel("G")
     fig.suptitle("CMD of stars passing all three masks minus the same PM selection 4-12 deg off the sky ridge (scaled); no CMD cut, not dereddened")
-    fig.savefig(ROOT/"plots/gaia_xsel_cmd.png", dpi=105); plt.close(fig)
+    fig.savefig(rp("plots/gaia_xsel_cmd.png"), dpi=105); plt.close(fig)
     print("plots/gaia_xsel.png, plots/gaia_xsel_cmd.png")
 
 

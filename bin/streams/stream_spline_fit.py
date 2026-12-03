@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import torch
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 torch.set_default_dtype(torch.float64)
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter
@@ -57,7 +58,7 @@ SKYWIN = sys.argv[sys.argv.index("--skywin")+1] if "--skywin" in sys.argv else N
 
 def sky_tracks():
     """main and upper-branch tracks (y = dphi2 - sky centre) of the two-component sky fit dphi2_sky_final."""
-    F = json.loads((ROOT/"results/plot_data/stream_spline_fit.json").read_text())["dphi2_sky_final"]["fit"]
+    F = json.loads((rp("results/plot_data/stream_spline_fit.json")).read_text())["dphi2_sky_final"]["fit"]
     return (lambda u: basis(F["m"]["knots"], u)@np.array(F["m"]["values"])), (lambda u: basis(F["m2"]["knots"], u)@np.array(F["m2"]["values"]))
 
 
@@ -68,9 +69,9 @@ def load(q, null_shift=0., skywin=SKYWIN):
     from gaia_cmd_mask import cmd_pass
     from gaia_footprint_plots import gc_masked
     import gaia_xsel_marked as GX
-    raw = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz")); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]).astype(float)
+    raw = dict(np.load(fp_catalogue())); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]).astype(float)
     keep = cmd_pass(2.0) & ~gc_masked(lg, raw["b"].astype(float)); S = {k: v[keep].astype(float) for k, v in raw.items() if v.dtype.kind == "f"}
-    R = json.loads((ROOT/"results/plot_data/stream_masks.json").read_text()); G = np.array(R["grid"])
+    R = json.loads((rp("results/plot_data/stream_masks.json")).read_text()); G = np.array(R["grid"])
     u, x = S["phi1"], S["dphi2"]; ev = lambda p, key="c": np.interp(u, G, R["tracks"][p][key])
     skc, skh = np.interp(u, G, R["sky_window"]["centre"]), np.interp(u, G, R["sky_window"]["half_width"])
     pmm = {p: np.abs(S[p]-ev(p)) < 2*np.sqrt(ev(p, "s")**2+S[p+"_error"]**2) for p in ("pmra", "pmdec")}
@@ -390,7 +391,7 @@ def main():
                       note="v = q - frozen track (stream_masks.json); track = frozen track + m")
         print(f"  {q} done in {time.time()-t0:.0f} s", flush=True)
     if res:
-        f = ROOT/"results/plot_data/stream_spline_fit.json"; old = json.loads(f.read_text()) if f.exists() else {}
+        f = rp("results/plot_data/stream_spline_fit.json"); old = json.loads(f.read_text()) if f.exists() else {}
         old.update(res); f.write_text(json.dumps(old, indent=1))
 
 

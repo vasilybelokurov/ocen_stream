@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import REL, rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 from scipy.interpolate import UnivariateSpline
@@ -51,7 +52,7 @@ def main():
     if CMD:                                                                               # common cut: inside the CMD mask (k = 2)
         from gaia_cmd_mask import cmd_pass
         from gaia_footprint_plots import gc_masked
-        raw = np.load(ROOT/"results/streams/gaia_footprint_dr3.npz"); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"])
+        raw = np.load(fp_catalogue()); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"])
         cp = cmd_pass(2.0)[~gc_masked(lg.astype(float), raw["b"].astype(float))]
         print(f"CMD mask keeps {cp.sum()} of {cp.size} stars", flush=True)
         D = {k_: v[cp] for k_, v in D.items()}; u, x, pa, pd = D["phi1"], D["dphi2"], D["pmra"], D["pmdec"]
@@ -100,8 +101,8 @@ def main():
         ax[i, 2].set_title("masks (blue; orange: upper sky branch), marked points (x), STREAMFINDER members (green)", fontsize=9)
     for a_ in ax[-1]:
         a_.set_xlabel(r"$\phi_1$ [deg]")
-    fig.suptitle("Gaia DR3 cross-selection with masks drawn from the marked sequences (60 phi1 pixels)"+(" + CMD mask (k = 2, dm(phi1)) applied to all panels" if CMD else ""), fontsize=11)
-    fig.savefig(ROOT/f"plots/gaia_xsel_marked{tagc}.png", dpi=105); plt.close(fig)
+    fig.suptitle(f"Gaia {REL.upper()} cross-selection with masks drawn from the marked sequences (60 phi1 pixels)"+(" + CMD mask (k = 2, dm(phi1)) applied to all panels" if CMD else ""), fontsize=11)
+    fig.savefig(rp(f"plots/gaia_xsel_marked{tagc}.png"), dpi=105); plt.close(fig)
     # --- lower vs upper sky branch: PMs and CMD
     fig, ax = plt.subplots(2, 3, figsize=(19, 9), constrained_layout=True)
     kU = (u > 13) & (u < 24); offU = offsky & kU
@@ -122,7 +123,7 @@ def main():
     for a_ in ax[-1, :2]:
         a_.set_xlabel(r"$\phi_1$ [deg]")
     fig.suptitle("Lower vs upper sky branch (phi1 13-24): do they share the stream's proper motions and CMD?", fontsize=11)
-    fig.savefig(ROOT/f"plots/gaia_xsel_branches{tagc}.png", dpi=105); plt.close(fig)
+    fig.savefig(rp(f"plots/gaia_xsel_branches{tagc}.png"), dpi=105); plt.close(fig)
     print("plots/gaia_xsel_marked.png, plots/gaia_xsel_branches.png")
 
 

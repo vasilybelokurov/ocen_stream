@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import REL, rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 
@@ -80,7 +81,7 @@ def colsum(H, n):
 
 def main():
     from grid4_common import du, dx, d
-    D = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz"))
+    D = dict(np.load(fp_catalogue()))
     lg = np.where(D["l"] > 180, D["l"]-360, D["l"]).astype(float); keep = ~gc_masked(lg, D["b"].astype(float))
     print(f"globular-cluster masks remove {np.sum(~keep)} stars", flush=True); D = {k: v[keep] for k, v in D.items()}
     u, x = D["phi1"].astype(float), D["dphi2"].astype(float); pa, pd = D["pmra"].astype(float), D["pmdec"].astype(float)
@@ -99,9 +100,9 @@ def main():
     fig.colorbar(im, ax=ax[1], label="(N - B)/sqrt(B), smoothed 1 px")
     for a_ in ax:
         a_.plot(du, dx, ",", color="C2", alpha=0.6); a_.set_ylabel(r"$\Delta\phi_2$ [deg]")
-    ax[0].set_title("Gaia DR3, G < 20, parallax - 3$\\sigma$ < 0.5 mas (no PM/CMD cut); green: STREAMFINDER members")
+    ax[0].set_title(f"Gaia {REL.upper()}, G < 20, parallax - 3$\\sigma$ < 0.5 mas (no PM/CMD cut); green: STREAMFINDER members")
     ax[1].set_title("significance after removing a smooth background (degree-6 Legendre series in log density)"); ax[1].set_xlabel(r"$\phi_1$ [deg]")
-    fig.savefig(ROOT/"plots/gaia_fp_sky.png", dpi=110); plt.close(fig)
+    fig.savefig(rp("plots/gaia_fp_sky.png"), dpi=110); plt.close(fig)
     # --- PM tracks: on minus area-scaled off
     # background in the on band (|dphi2| < 3) per (phi1, PM) pixel: quadratic in dphi2 fitted to 1-deg bands with 4 < |dphi2| < 15
     Eb = np.arange(-15, 15.01, 1.); cb = 0.5*(Eb[1:]+Eb[:-1]); offb = np.abs(cb) > 4; onb = np.abs(cb) < 3
@@ -124,7 +125,7 @@ def main():
             a_.plot(du, d[q], ",", color="C2", alpha=0.5); a_.set_ylabel(f"{lab} [mas/yr]")
         ax[0, j].set_title(f"{lab}: |$\\Delta\\phi_2$| < 3 minus background (quadratic in $\\Delta\\phi_2$ from 4-15 deg bands; no PM cut)", fontsize=9)
         ax[1, j].set_xlabel(r"$\phi_1$ [deg]")
-    fig.savefig(ROOT/"plots/gaia_fp_pm.png", dpi=110); plt.close(fig)
+    fig.savefig(rp("plots/gaia_fp_pm.png"), dpi=110); plt.close(fig)
     # --- vector-point diagrams: on band minus interpolated background, per 4-deg phi1 bin
     Epa, Epd = np.arange(-26, 4.01, 0.5), np.arange(-16, 2.01, 0.5); bins = [(a, a+4) for a in range(-2, 30, 4)]
     fig, ax = plt.subplots(2, 4, figsize=(17, 8.5), constrained_layout=True, sharex=True, sharey=True)
@@ -143,7 +144,7 @@ def main():
     for a_ in ax[:, 0]:
         a_.set_ylabel(r"$\mu_\delta$ [mas/yr]")
     fig.suptitle("PM plane, |$\\Delta\\phi_2$| < 3 minus background interpolated from 4-15 deg bands: (on - B)/sqrt(B); green: STREAMFINDER members")
-    fig.savefig(ROOT/"plots/gaia_fp_vpd.png", dpi=110); plt.close(fig)
+    fig.savefig(rp("plots/gaia_fp_vpd.png"), dpi=110); plt.close(fig)
     # --- total-PM slices
     mu = np.hypot(pa, pd); sl = ((0, 4), (4, 6), (6, 8), (8, 10), (10, 13), (13, 17), (17, 22), (22, 30))
     fig, ax = plt.subplots(4, 2, figsize=(16, 13), constrained_layout=True, sharex=True, sharey=True)
@@ -159,7 +160,7 @@ def main():
     for a_ in ax[:, 0]:
         a_.set_ylabel(r"$\Delta\phi_2$ [deg]")
     fig.suptitle("Significance (N - B)/sqrt(B) in total-PM slices; B = smooth 2-D model (degree-6 Legendre series in log density); 0.5 x 0.25-deg pixels, smoothed 1 px")
-    fig.savefig(ROOT/"plots/gaia_fp_pmslices.png", dpi=100); plt.close(fig)
+    fig.savefig(rp("plots/gaia_fp_pmslices.png"), dpi=100); plt.close(fig)
     print("plots/gaia_fp_sky.png, gaia_fp_pm.png, gaia_fp_pmslices.png")
 
 

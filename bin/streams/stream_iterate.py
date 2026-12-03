@@ -18,7 +18,8 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
-PD = ROOT/"results/plot_data"; CMJ = PD/"gaia_cmd_mask.json"
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
+PD = rdir("results/plot_data"); CMJ = PD/"gaia_cmd_mask.json"
 START = sys.argv[sys.argv.index("--start")+1] if "--start" in sys.argv else "current"
 NMAX = int(sys.argv[sys.argv.index("--nmax")+1]) if "--nmax" in sys.argv else 4
 REL_KEY = "relation_poly"                    # relation fed back: quadratic through the accepted bins (user 2026-10-23)
@@ -42,7 +43,7 @@ def main():
         shutil.copy(CMJ, PD/"gaia_cmd_mask_pre_iterate.json")
     pre = json.loads((PD/"gaia_cmd_mask_pre_iterate.json").read_text())["dm_relation"]
     rel = dict(pre) if START == "current" else (json.loads(CMJ.read_text())["dm_relation"] if START == "file" else dict(ANCH0))
-    out = ROOT/f"results/streams/iterate_{START}"; out.mkdir(parents=True, exist_ok=True); prev, log = None, []
+    out = rp(f"results/streams/iterate_{START}"); out.mkdir(parents=True, exist_ok=True); prev, log = None, []
     for it in range(NMAX):
         set_relation(rel); log_m = run("stream_masks.py"); ncmd = int(log_m.split(" stars in the CMD mask")[0].split()[-1])
         log_d = run("stream_dm_fit.py"); M = json.loads((PD/"stream_masks.json").read_text()); F = json.loads((PD/"stream_dm_fit.json").read_text())

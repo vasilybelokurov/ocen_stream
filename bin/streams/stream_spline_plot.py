@@ -13,6 +13,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 from scipy.special import ndtr
@@ -26,7 +27,7 @@ ROWS = dict(dphi2=(np.arange(-10, 10.01, 0.25), r"$\Delta\phi_2$ [deg]", 31), pm
 def catalogue():
     from gaia_cmd_mask import cmd_pass
     from gaia_footprint_plots import gc_masked
-    raw = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz")); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]).astype(float)
+    raw = dict(np.load(fp_catalogue())); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]).astype(float)
     keep = cmd_pass(2.0) & ~gc_masked(lg, raw["b"].astype(float)); return {k: v[keep].astype(float) for k, v in raw.items() if v.dtype.kind == "f"}
 
 
@@ -187,7 +188,7 @@ def pm_two(q, S, R, F, axs):
 def main():
     keys = sys.argv[sys.argv.index("--keys")+1].split(",") if "--keys" in sys.argv else None
     qs = keys or ([sys.argv[sys.argv.index("--q")+1]] if "--q" in sys.argv else ["dphi2", "pmra", "pmdec"])
-    S = catalogue(); R = json.loads((ROOT/"results/plot_data/stream_masks.json").read_text()); F = json.loads((ROOT/"results/plot_data/stream_spline_fit.json").read_text())
+    S = catalogue(); R = json.loads((rp("results/plot_data/stream_masks.json")).read_text()); F = json.loads((rp("results/plot_data/stream_spline_fit.json")).read_text())
     nc = (5 if "--combined" in sys.argv else 4) if "--components" in sys.argv else 3
     fig, ax = plt.subplots(len(qs), nc, figsize=(6.7*nc, 4.6*len(qs)), squeeze=False, sharex=True, constrained_layout=True)
     for i, q in enumerate(qs):
@@ -197,7 +198,7 @@ def main():
     for a in ax[-1]:
         a.set_xlabel(r"$\phi_1$ [deg]")
     fig.suptitle("Spline mixture model (track, width, stream fraction as splines in phi1; knots by AIC, dotted: track knots); black line: fitted track")
-    out = ROOT/f"plots/stream_spline_{(qs[0] if len(qs) == 1 else 'all') if not keys else '_'.join(keys)}{'_components' if nc >= 4 else ''}{'_combined' if nc == 5 else ''}{'_pmtwo' if '--pmtwo' in sys.argv else ''}.png"; fig.savefig(out, dpi=95); print(out.relative_to(ROOT))
+    out = rp(f"plots/stream_spline_{(qs[0] if len(qs) == 1 else 'all') if not keys else '_'.join(keys)}{'_components' if nc >= 4 else ''}{'_combined' if nc == 5 else ''}{'_pmtwo' if '--pmtwo' in sys.argv else ''}.png"); fig.savefig(out, dpi=95); print(out.relative_to(ROOT))
 
 
 if __name__ == "__main__":

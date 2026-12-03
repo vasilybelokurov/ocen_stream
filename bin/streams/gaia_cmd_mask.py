@@ -32,6 +32,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.optimize import minimize
 from scipy.ndimage import gaussian_filter
@@ -113,10 +114,10 @@ class CMDMask:
 
 def main():
     k_def = float(sys.argv[sys.argv.index("--k")+1]) if "--k" in sys.argv else 2.0
-    raw = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz")); z0 = np.load(ROOT/"results/streams/gaia_footprint_dered.npz")
+    raw = dict(np.load(fp_catalogue())); z0 = np.load(rp("results/streams/gaia_footprint_dered.npz"))
     assert np.array_equal(z0["source_id"], raw["source_id"]), "dereddened cache not aligned with the raw catalogue"
     g0, c0 = z0["g0"].astype(float), z0["c0"].astype(float); sid = raw["source_id"]; graw = raw["g"].astype(float)
-    E = dict(np.load(ROOT/"results/streams/gaia_footprint_photerr_subset.npz")); o = np.argsort(E["sid"])
+    E = dict(np.load(rp("results/streams/gaia_footprint_photerr_subset.npz"))); o = np.argsort(E["sid"])
     pos = np.clip(np.searchsorted(E["sid"][o], sid), 0, len(o)-1); has = E["sid"][o][pos] == sid
     def sig(foe, fl):
         v = np.full(len(sid), np.nan); f = np.asarray(foe, float)[o][pos]; v[has] = np.sqrt((1.0857/f[has])**2+fl**2); return v
@@ -180,16 +181,16 @@ def main():
     msr = [r_ for r_ in rows if r_[0] == "MS"]; Gm = np.array([r_[1] for r_ in msr]); Sm = np.array([r_[4] for r_ in msr])
     s_ms = np.polyfit(Gm, Sm, 1, w=np.sqrt([r_[2] for r_ in msr]))
     M.P.update(s_ms=list(s_ms), s_ms_min=float(Sm.min()), s_rgb=float(np.median([r_[4] for r_ in rows if r_[0] == "RGB"])))
-    np.savez(ROOT/"results/plot_data/gaia_cmd_mask_errors.npz", gcen=gcen, med_sc=med_sc, med_sg=med_sg)
+    np.savez(rp("results/plot_data/gaia_cmd_mask_errors.npz"), gcen=gcen, med_sc=med_sc, med_sg=med_sg)
     json.dump(dict(M.P, k=k_def, widths=[dict(seg=r_[0], G0=r_[1], N=r_[2], mu=r_[3], s_int=r_[4], f=r_[5], sigma_phot=r_[6], s_obs=r_[7]) for r_ in rows],
-                   floors=FLOOR, col_shift=COL_SHIFT, sig_dm=SIG_DM), open(ROOT/"results/plot_data/gaia_cmd_mask.json", "w"), indent=1, default=float)
+                   floors=FLOOR, col_shift=COL_SHIFT, sig_dm=SIG_DM), open(rp("results/plot_data/gaia_cmd_mask.json"), "w"), indent=1, default=float)
     # cluster completeness
     zC = M.z(cC, gC, sc[C], sg[C])
     # stream
     import gaia_xsel_marked as GX
     from gaia_cross_selection import KNOTS
     from gaia_footprint_plots import gc_masked
-    coef = json.loads((ROOT/"results/plot_data/gaia_cmd_shift.json").read_text())["dm_relation"]["coef"]; dmf = lambda p: np.minimum(np.polyval(coef, p), 0.)
+    coef = json.loads((rp("results/plot_data/gaia_cmd_shift.json")).read_text())["dm_relation"]["coef"]; dmf = lambda p: np.minimum(np.polyval(coef, p), 0.)
     lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"]); keep = ~gc_masked(lg, raw["b"].astype(float))
     u, x, pa, pd = raw["phi1"].astype(float), raw["dphi2"].astype(float), raw["pmra"].astype(float), raw["pmdec"].astype(float)
     K = np.array(KNOTS); ta = GX.track(GX.MARK["pmra"], lambda q: np.interp(q, K[:, 0], K[:, 1])); td = GX.track(GX.MARK["pmdec"], lambda q: np.interp(q, K[:, 0], K[:, 2]))
@@ -225,8 +226,8 @@ def main():
     coef = list(np.polyfit(X, Y, 1, w=W)); dmf = lambda p: np.minimum(np.polyval(coef, p), 0.)
     print(f"  new relation dm = {coef[1]:+.3f} {coef[0]:+.4f} phi1 (capped at 0): " + ", ".join(f"phi1 {p}: {dmf(p):+.2f} ({5.43*10**(dmf(p)/5):.2f} kpc)" for p in (10, 16, 20, 24, 28)), flush=True)
     zz = np.full(len(u), np.inf); zz[sel] = M.z(c0[sel], g0[sel], sc_all[sel], sg_all[sel], dmf(u[sel])); zz[~np.isfinite(zz)] = np.inf
-    json.dump(dict(json.loads((ROOT/"results/plot_data/gaia_cmd_mask.json").read_text()), dm_relation=dict(coef=coef, note="dm = min(polyval(coef, phi1), 0); MS colour centring"),
-                   dm_fits={f"{a}-{b}": dict(dm=v[0], err=v[1], sn=v[2]) for (a, b), v in fits.items()}), open(ROOT/"results/plot_data/gaia_cmd_mask.json", "w"), indent=1, default=float)
+    json.dump(dict(json.loads((rp("results/plot_data/gaia_cmd_mask.json")).read_text()), dm_relation=dict(coef=coef, note="dm = min(polyval(coef, phi1), 0); MS colour centring"),
+                   dm_fits={f"{a}-{b}": dict(dm=v[0], err=v[1], sn=v[2]) for (a, b), v in fits.items()}), open(rp("results/plot_data/gaia_cmd_mask.json"), "w"), indent=1, default=float)
     def counts(k2, kk):
         s_ = np.sum(on & k2 & ctl)/max(np.sum(off & k2 & ctl), 1); w_ = (zz < kk) if np.isfinite(kk) else np.ones(len(zz), bool)
         Nn = np.sum(on & k2 & w_); Nb = s_*np.sum(off & k2 & w_); return Nn-Nb, Nb, s_
@@ -266,7 +267,7 @@ def main():
         print(f"phi1 {a0}-{a1}: in mask {ex:.0f} (B {B_:.0f}, S/N {ex/np.sqrt(max(B_, 1)):.1f}); no CMD cut {exA:.0f} (B {BA:.0f}, S/N {exA/np.sqrt(max(BA, 1)):.1f})", flush=True)
     fig.suptitle(f"Isochrone-based CMD mask (MIST + omega Cen offsets per segment; width^2 = s_int^2 [deconvolved] + photometric^2 + sigma_dm^2), k = {k_def:g}; "
                  "bottom: CMD excess (sky + PM masks, off-sky normalised on red control)")
-    fig.savefig(ROOT/"plots/gaia_cmd_mask.png", dpi=95); plt.close(fig); print("plots/gaia_cmd_mask.png")
+    fig.savefig(rp("plots/gaia_cmd_mask.png"), dpi=95); plt.close(fig); print("plots/gaia_cmd_mask.png")
 
 
 if __name__ == "__main__":
@@ -291,17 +292,20 @@ def cmd_pass(k=2.0, g_bright=G_BRIGHT):
     """Boolean over the raw footprint catalogue (stars brighter than template-frame G0 = g_bright, i.e. the RGB, excluded) (results/streams/gaia_footprint_dr3.npz order): inside the CMD mask (k, dm relation
     and segment parameters from results/plot_data/gaia_cmd_mask.json; photometric errors = median sigma(G) of the footprint).
     Cached in results/streams/gaia_cmd_pass_<tag>.npy, keyed by a hash of the json content (was its mtime in integer seconds:
-    two writes within a second returned a stale cache)."""
+    two writes within a second returned a stale cache). 2026-12-03: the key also carries the catalogue hash (source_id identity
+    and order; Codex review dr4_plan_fable_codex_20261203: a cache hit was returned without checking the catalogue)."""
     import hashlib
-    txt = (ROOT/"results/plot_data/gaia_cmd_mask.json").read_text(); P = json.loads(txt)
-    tag = f"k{k:g}_gb{g_bright:g}_{hashlib.sha1(txt.encode()).hexdigest()[:12]}"
-    f = ROOT/f"results/streams/gaia_cmd_pass_{tag}.npy"
+    from ocen_stream.release import catalogue_hash
+    txt = (rp("results/plot_data/gaia_cmd_mask.json")).read_text(); P = json.loads(txt)
+    raw = np.load(fp_catalogue())
+    tag = f"k{k:g}_gb{g_bright:g}_{hashlib.sha1(txt.encode()).hexdigest()[:12]}_{catalogue_hash(raw['source_id'])}"
+    f = rp(f"results/streams/gaia_cmd_pass_{tag}.npy")
     if f.exists():
         return np.load(f)
-    raw = np.load(ROOT/"results/streams/gaia_footprint_dr3.npz"); z0 = np.load(ROOT/"results/streams/gaia_footprint_dered.npz")
+    z0 = np.load(rp("results/streams/gaia_footprint_dered.npz"))
     assert np.array_equal(z0["source_id"], raw["source_id"])
     g0, c0, graw, u = z0["g0"].astype(float), z0["c0"].astype(float), raw["g"].astype(float), raw["phi1"].astype(float)
-    Z = np.load(ROOT/"results/plot_data/gaia_cmd_mask_errors.npz"); sc = np.interp(graw, Z["gcen"], Z["med_sc"]); sg = np.interp(graw, Z["gcen"], Z["med_sg"])
+    Z = np.load(rp("results/plot_data/gaia_cmd_mask_errors.npz")); sc = np.interp(graw, Z["gcen"], Z["med_sc"]); sg = np.interp(graw, Z["gcen"], Z["med_sg"])
     M = CMDMask(P); dm = dm_of(P, u)
     out = np.zeros(len(u), bool); ok = np.isfinite(c0) & np.isfinite(g0)
     for i in range(0, len(u), 200_000):

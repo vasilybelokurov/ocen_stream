@@ -26,6 +26,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import minimize_scalar
@@ -42,7 +43,7 @@ OC, MU = (201.69683, -47.47957), (-3.250, -6.746)
 
 def load():
     from gaia_footprint_plots import gc_masked
-    raw = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz")); z0 = np.load(ROOT/"results/streams/gaia_footprint_dered.npz")
+    raw = dict(np.load(fp_catalogue())); z0 = np.load(rp("results/streams/gaia_footprint_dered.npz"))
     assert np.array_equal(z0["source_id"], raw["source_id"]), "dereddened cache not aligned"
     c0, g0 = z0["c0"].astype(float), z0["g0"].astype(float); ra, dec = raw["ra"].astype(float), raw["dec"].astype(float)
     sep = np.degrees(np.arccos(np.clip(np.sin(np.radians(dec))*np.sin(np.radians(OC[1]))+np.cos(np.radians(dec))*np.cos(np.radians(OC[1]))
@@ -123,9 +124,9 @@ def domain(dm0):
 
 
 def main():
-    S, clus = load(); R = json.loads((ROOT/f"results/plot_data/stream_masks{'_' + TAG if TAG else ''}.json").read_text())
+    S, clus = load(); R = json.loads((rp(f"results/plot_data/stream_masks{'_' + TAG if TAG else ''}.json")).read_text())
     from gaia_cmd_mask import dm_of
-    P = json.loads((ROOT/"results/plot_data/gaia_cmd_mask.json").read_text()); coef0 = P["dm_relation"]
+    P = json.loads((rp("results/plot_data/gaia_cmd_mask.json")).read_text()); coef0 = P["dm_relation"]
     dm_rel = lambda p: float(dm_of(P, p))                                 # relation the CMD mask currently uses (for reference only)
     print(f"cluster template: {len(clus['C'][0])} stars, PM control {len(clus['F'][0])}", flush=True)
     from gaia_cmd_mask import CMDMask
@@ -166,10 +167,10 @@ def main():
     print(f"anchored linear (errors x{ERR_INFL:g}): dm = {slope:+.4f} +- {slope_err:.4f} x clip(phi1, 0, {X.max():g}); chi2 {chi2a:.1f} for {len(X)-1} dof", flush=True)
     fig.suptitle(f"dm profile likelihood per phi1 bin (Poisson CMD fit, cluster template, masks: {'orbit start' if TAG else 'marked start'}); "
                  f"anchored relation dm = {slope:+.4f} phi1 (to phi1 {X.max():g})")
-    out = ROOT/f"plots/stream_dm_fit{'_' + TAG if TAG else ''}.png"; fig.savefig(out, dpi=90); plt.close(fig)
+    out = rp(f"plots/stream_dm_fit{'_' + TAG if TAG else ''}.png"); fig.savefig(out, dpi=90); plt.close(fig)
     json.dump(dict(bins=rows, relation=dict(coef=[float(cf[0]), float(cf[1])], cov=np.asarray(cov).tolist(), chi2=chi2, accepted=X.tolist()), relation_anchored=anch, relation_poly=poly,
                    masks=f"stream_masks{'_' + TAG if TAG else ''}.json", old_relation=coef0),
-              open(ROOT/f"results/plot_data/stream_dm_fit{'_' + TAG if TAG else ''}.json", "w"), indent=1)
+              open(rp(f"results/plot_data/stream_dm_fit{'_' + TAG if TAG else ''}.json"), "w"), indent=1)
     print(out.relative_to(ROOT), flush=True)
 
 

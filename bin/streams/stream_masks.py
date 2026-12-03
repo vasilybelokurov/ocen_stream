@@ -46,6 +46,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import REL, rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.optimize import minimize
 from scipy.interpolate import make_smoothing_spline
@@ -92,7 +93,7 @@ def load_data():
     from gaia_cross_selection import KNOTS, load
     from gaia_cmd_mask import cmd_pass
     from gaia_footprint_plots import gc_masked
-    raw = np.load(ROOT/"results/streams/gaia_footprint_dr3.npz"); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"])
+    raw = np.load(fp_catalogue()); lg = np.where(raw["l"] > 180, raw["l"]-360, raw["l"])
     cp = cmd_pass(2.0)[~gc_masked(lg.astype(float), raw["b"].astype(float))]
     D = load(); D = {k: v[cp] for k, v in D.items()}
     K = np.array(KNOTS); ta = GX.track(GX.MARK["pmra"], lambda q: np.interp(q, K[:, 0], K[:, 1])); td = GX.track(GX.MARK["pmdec"], lambda q: np.interp(q, K[:, 0], K[:, 2]))
@@ -464,7 +465,7 @@ def main():
                borders95=CB,
                tables={q: [{k: float(v) for k, v in r.items()} for r in rows] for q, rows in tables.items()}, history=hist,
                k_iter=K_ITER, k_final=K_FINAL, note="mask: |q - c(phi1)| < k sqrt(s(phi1)^2 + e_i^2); outside 'range' the track is held at the end value")
-    (ROOT/f"results/plot_data/stream_masks{SUF}.json").write_text(json.dumps(out, indent=1, default=float))
+    (rp(f"results/plot_data/stream_masks{SUF}.json")).write_text(json.dumps(out, indent=1, default=float))
     if NULL:                                                        # diagnostic only: pass/fail line, no figures
         acc = [r["c"] for r in tables["pmra"] if r.get("accepted")]
         print(f"NULL (pmra start +3 mas/yr): accepted pmra bins {acc} -> {'PASS' if not acc else 'FAIL'}", flush=True); return
@@ -483,7 +484,7 @@ def main():
         for cc, sg in zip(cs, sig):
             ax[1, j].text(cc, 0.02, f"{sg:.0f}", ha="center", fontsize=7, transform=ax[1, j].get_xaxis_transform())
         ax[0, j].set(title=f"{q}: track per iteration", xlabel=r"$\phi_1$"); ax[1, j].set(title=f"{q}: intrinsic width (bins; numbers: significance)", xlabel=r"$\phi_1$")
-    ax[0, 0].legend(fontsize=7); fig.savefig(ROOT/f"plots/stream_masks{SUF}_fits.png", dpi=95); plt.close(fig)
+    ax[0, 0].legend(fontsize=7); fig.savefig(rp(f"plots/stream_masks{SUF}_fits.png"), dpi=95); plt.close(fig)
     # --- figure 2: cross-selection with the final masks
     from grid4_common import du, dx, d
     E1 = np.linspace(-8, 32, 61); c1 = 0.5*(E1[1:]+E1[:-1]); ph = GRID
@@ -555,8 +556,8 @@ def main():
         print("orbit: " + " ".join(f"phi1 {p:.0f}: dphi2 {np.interp(p, O['phi1'][O['phi1'].argsort()], O['dphi2'][O['phi1'].argsort()]):+.2f} "
                                    f"pmra {np.interp(p, np.sort(O['phi1']), O['pmra'][O['phi1'].argsort()]):+.2f} pmdec {np.interp(p, np.sort(O['phi1']), O['pmdec'][O['phi1'].argsort()]):+.2f} "
                                    f"d {np.interp(p, np.sort(O['phi1']), O['dist'][O['phi1'].argsort()]):.2f}" for p in (0, 5, 10, 15, 20, 25, 30)), flush=True)
-    fig.suptitle("Data-driven masks (alternating unbinned fits, CMD-filtered Gaia DR3)" + ("; black: omega Cen orbit in McMillan17 (4 Myr forward, 45 Myr back)" if ORBIT else ""), fontsize=11)
-    fig.savefig(ROOT/f"plots/stream_masks{SUF}_xsel{'_orbit' if ORBIT else ''}{'_coarse' if COARSE else ''}.png", dpi=100); plt.close(fig)
+    fig.suptitle(f"Data-driven masks (alternating unbinned fits, CMD-filtered Gaia {REL.upper()})" + ("; black: omega Cen orbit in McMillan17 (4 Myr forward, 45 Myr back)" if ORBIT else ""), fontsize=11)
+    fig.savefig(rp(f"plots/stream_masks{SUF}_xsel{'_orbit' if ORBIT else ''}{'_coarse' if COARSE else ''}.png"), dpi=100); plt.close(fig)
     print(f"plots/stream_masks{SUF}_fits.png, plots/stream_masks{SUF}_xsel{'_orbit' if ORBIT else ''}.png")
     if FREE or OSTART:
         compare_default(T, tables, PEAKS)
@@ -565,7 +566,7 @@ def main():
 
 def compare_default(T, tables, PEAKS):
     """Free-start vs default (anchored, marked-track start) tracks; pass if |difference| < 0.2 mas/yr at every >= 4 sigma bin of both."""
-    R = json.loads((ROOT/"results/plot_data/stream_masks.json").read_text()); fig, ax = plt.subplots(2, 2, figsize=(14, 7), constrained_layout=True, sharex="col")
+    R = json.loads((rp("results/plot_data/stream_masks.json")).read_text()); fig, ax = plt.subplots(2, 2, figsize=(14, 7), constrained_layout=True, sharex="col")
     for j, q in enumerate(("pmra", "pmdec")):
         c0 = np.array(R["tracks"][q]["c"]); c1 = np.array(T[q]["c"]); s0 = {r["c"]: r["sig"] for r in R["tables"][q]}; s1 = {r["c"]: r["sig"] for r in tables[q]}
         strong = [c for c in s1 if s1[c] >= SIG_MIN and s0.get(c, 0) >= SIG_MIN]; dd = np.interp(strong, GRID, c1-c0)
@@ -580,7 +581,7 @@ def compare_default(T, tables, PEAKS):
               f"{'PASS' if ok.all() else 'FAIL at ' + str([c for c, o in zip(strong, ok) if not o])}", flush=True)
         print(f"   free-run significance per bin: " + " ".join(f"{c:.0f}:{s1[c]:.1f}" for c in sorted(s1)), flush=True)
     fig.suptitle("Member-free start (PM excess peaks, no anchoring, multi-start widths) vs default masks; numbers: free-run significance")
-    fig.savefig(ROOT/f"plots/stream_masks{SUF}_vs_default.png", dpi=100); plt.close(fig)
+    fig.savefig(rp(f"plots/stream_masks{SUF}_vs_default.png"), dpi=100); plt.close(fig)
 
 
 if __name__ == "__main__":

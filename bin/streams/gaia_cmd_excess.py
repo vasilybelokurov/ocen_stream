@@ -29,6 +29,7 @@ import json, os, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
+from ocen_stream.release import rp, rdir, catalogue as fp_catalogue  # noqa: E402  (OCEN_RELEASE=dr3|dr4)
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter, shift as ndshift
 
@@ -82,8 +83,8 @@ def main():
     import gaia_xsel_marked as GX
     from gaia_cross_selection import KNOTS
     from gaia_footprint_plots import gc_masked
-    raw = dict(np.load(ROOT/"results/streams/gaia_footprint_dr3.npz")); raw = {k: (v.astype(np.float64) if v.dtype.kind == "f" else v) for k, v in raw.items()}
-    cache = ROOT/"results/streams/gaia_footprint_dered.npz"
+    raw = dict(np.load(fp_catalogue())); raw = {k: (v.astype(np.float64) if v.dtype.kind == "f" else v) for k, v in raw.items()}
+    cache = rp("results/streams/gaia_footprint_dered.npz")
     if cache.exists():
         z = np.load(cache); g0, c0 = z["g0"], z["c0"]
     else:
@@ -161,12 +162,12 @@ def main():
     a_.plot(e+1, 5*np.log10(np.array(md)/5.43), "C3--", label="best model debris (12.5 deg), 5 log(d/5.43)")
     a_.set(xlabel=r"$\phi_1$ [deg]", ylabel="dm [mag] (relative to omega Cen)", title="distance shift along the stream", ylim=(-1.6, 0.4)); a_.legend(fontsize=8)
     fig.suptitle("CMD excess (stars in sky + PM masks minus off-sky bands, normalised on a red control region), dereddened; black: omega Cen 95% template at the adopted dm(phi1)" if not DM0 else "CMD excess, dereddened; black: omega Cen 95% template at the cluster's distance (dm = 0) in every panel")
-    fig.savefig(ROOT/f"plots/gaia_cmd_excess{'_dm0' if DM0 else ''}.png", dpi=100); plt.close(fig)
+    fig.savefig(rp(f"plots/gaia_cmd_excess{'_dm0' if DM0 else ''}.png"), dpi=100); plt.close(fig)
     if DM0:
         return
     json.dump(dict(bins=out, dm_relation=dict(coef=list(map(float, coef)), note="dm = polyval(coef, max(phi1, 0))"), template=dict(n=int(nT), level="95 per cent", radius_arcmin=[20, 40], pm_tol=0.7),
-                   dereddening="SFD x 0.86; R_G 2.740, R_BP 3.374, R_RP 2.035"), open(ROOT/"results/plot_data/gaia_cmd_shift.json", "w"), indent=1)
-    np.savez_compressed(ROOT/"results/plot_data/gaia_cmd_template.npz", T=T, mask=Tmask, ec=EC, eg=EG)
+                   dereddening="SFD x 0.86; R_G 2.740, R_BP 3.374, R_RP 2.035"), open(rp("results/plot_data/gaia_cmd_shift.json"), "w"), indent=1)
+    np.savez_compressed(rp("results/plot_data/gaia_cmd_template.npz"), T=T, mask=Tmask, ec=EC, eg=EG)
     print("plots/gaia_cmd_excess.png")
 
 
