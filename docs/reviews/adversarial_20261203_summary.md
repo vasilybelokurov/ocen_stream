@@ -9,7 +9,10 @@ main-session checks in adversarial_r1_verification_20261203.md. Code untouched b
   data's sky fit but is counted as stream in the model. Branch cells left out of the band fit: width 1.05 +- 0.14 -> 1.93 +- 0.22 deg
   (+6.3 sigma), track +0.05 -> +0.38 (+2.7 sigma), stable for exclusion half-widths 0.75-2 deg; 21-24 changes little (1.25 -> 1.31).
   Best model chi2 165.5 -> 139.9 (A); the "model too wide at 19.5" misfit changes sign. Residual maps needed before adoption.
-- DR4 re-measures DR3: 89% shared stars (main session reproduced); stars new to the DR4 masks add +33 +- 7 at phi1 14-23.5, ~0 elsewhere.
+- 89% of DR4 in-mask stars are DR3 in-mask stars (reproduced). RETRACTED as a criticism of the redetection (user, 2026-12-03):
+  shared stars are expected for a real structure; with PM errors x0.38 the same stars stay in the masks (DR3-DR4 PM r 0.96-0.98),
+  and the DR4 pipeline from the orbit start re-detects the stream (4-13 sigma per 2-deg PM bin, phi1 -1..25). The point stands only
+  for windows placed on DR3 features (gap, upper, far end): a DR4 count in the same window cannot validate their placement.
 - DR3's side-averaged background is biased high (7-9% at phi1 6-26, 16-21% at -2..6; spurious faint low-latitude stars on the
   -dphi2 side); DR4's 0-6%. Calibrated on PM-shifted masks, DR3 and DR4 give the same excess in every bin. The DR4 "S/N gains"
   near the cluster are the removal of the DR3 bias, not new signal. PM knots not affected by the side choice beyond 0.5 sigma.
@@ -32,4 +35,6 @@ Bug fixes / tooling (no model decision):
 5. cmd_pass cache key: add the error-table and dereddening-cache hashes; delete the stale DR4 cache.
 6. stream_dm_fit.py / stream_spline_fit.py: integrate the background over each star's own half-width (A1; with the data-vector rebuild).
 7. Logs: DR4 orbit-start self-comparison; anchq "relation in" string.
-Claims: replace "PASS / DR4 gain is real in every bin" with the statement in adversarial_r2_B section 5.
+Claims: the near-cluster S/N "gains" are the removal of a DR3 background bias; the redetection rests on the DR4 pipeline run
+from the orbit start (tier B), not on the frozen-window counts. The "not an independent redetection" wording in adversarial_r2_B
+section 5 is not adopted.
