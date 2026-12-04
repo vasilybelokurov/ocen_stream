@@ -10,7 +10,7 @@ Panels (shared phi1):
             (DR3 poly, DR4 anchored quadratic);
        parallax (DR4, MS, zero-point corrected; stream_parallax.json): Delta mu = 5 log10(plx_cluster / plx_stream),
             sigma = 5/ln10 x err_tot/plx (cluster error negligible).
-Points removed from the fitted data vector (sky window 6-9; PM knots at phi1 28) are drawn open/grey.
+Points removed from the fitted data vector (sky window 6-9) are drawn open/grey. PM fits end at phi1 25 (user, 2026-12-04).
 Output: plots/data_summary.png
 Usage: PYTHONPATH=src python bin/streams/data_summary_plot.py
 """
@@ -64,8 +64,8 @@ def main():
     ax[4].axhline(0, color="0.7", lw=0.6)
     lab = [(r"sky track $\Delta\phi_2$ [deg]", "sky track (3-deg windows; open = dropped window 6-9)"),
            ("sky width [deg]", "sky width (Gaussian, intrinsic)"),
-           (r"$\mu_{\alpha*}$ [mas/yr]", "pmra* at the spline knots (open = phi1 28 knot, dropped)"),
-           (r"$\mu_\delta$ [mas/yr]", "pmdec at the spline knots (open = phi1 28 knot, dropped)"),
+           (r"$\mu_{\alpha*}$ [mas/yr]", "pmra* at the spline knots (fit range -2 to 25)"),
+           (r"$\mu_\delta$ [mas/yr]", "pmdec at the spline knots (fit range -2 to 25)"),
            (r"$\Delta\mu$ = distance modulus $-$ $\omega$ Cen [mag]", "distance: CMD template fits (4-deg bins) and DR4 parallax")]
     for a, (yl, t) in zip(ax, lab):
         a.set(ylabel=yl, title=t); a.grid(alpha=0.25)

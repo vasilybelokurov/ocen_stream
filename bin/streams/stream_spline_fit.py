@@ -35,8 +35,8 @@ TWO = "--two" in sys.argv                                  # sky: second stream 
 TWO_LO, TWO_HI = map(float, sys.argv[sys.argv.index("--two-range")+1].split(",")) if "--two-range" in sys.argv else (10., 23.)
 SFIX = int(sys.argv[sys.argv.index("--sfix")+1]) if "--sfix" in sys.argv else 0   # main-stream width: N fixed equally spaced knots, not searched
 TAG = sys.argv[sys.argv.index("--tag")+1] if "--tag" in sys.argv else ""                  # result key suffix (variants)
-PM_HI = float(sys.argv[sys.argv.index("--pmhi")+1]) if "--pmhi" in sys.argv else 26.   # PM fit range end (2026-12-04, user: was 28; no stream
-                                                                                        # signal beyond ~26 in DR3 or DR4, plots/raw_data_tracks_bgsub.png)
+PM_HI = float(sys.argv[sys.argv.index("--pmhi")+1]) if "--pmhi" in sys.argv else 25.   # PM fit range end (2026-12-04, user: was 28, then 26;
+                                     # ~15 stream stars in phi1 25-26, centroid +-0.37 there: plots/dr4/pm_plane_far_end.png)
 CFG = dict(pmdec=dict(W=3.0, lo=-2., hi=PM_HI), pmra=dict(W=4.0, lo=-2., hi=PM_HI), dphi2=dict(W=W_SKY, lo=0., hi=float(sys.argv[sys.argv.index("--hi")+1]) if "--hi" in sys.argv else 28.))  # sky window (default +-7 deg; 6 and 10 tried)
 NG = 281                                                     # sky: integration grid in v over [-W, W]
 SQ2 = np.sqrt(2.)
