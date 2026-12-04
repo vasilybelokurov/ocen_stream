@@ -5,11 +5,11 @@
          counts divided by the median of each phi1 column (removes the smooth density gradient along phi1);
   col 2  same selection, background subtracted, (N - B)/sqrt(B); B as in raw_data_tracks_plot.background()
          (sky: quadratic per phi1 column in the 4-12 deg bands; PMs: off-sky stars, scaled per column);
-  col 3  col 2 in greyscale with the spline fits: track (solid) and +- intrinsic width (band), stream_spline_fit.json
-         (sky: dphi2_sky_final main track, and the upper branch dashed; PMs: pmra / pmdec, fit range phi1 -2..25).
+  col 3  col 2 in greyscale with the spline fits: track (solid) and +- intrinsic width (dashed), stream_spline_fit.json
+         (sky: dphi2_sky_final main track, and the upper branch dash-dotted; PMs: pmra / pmdec, fit range phi1 -2..25).
 Needs the histogram cache of raw_data_tracks_plot.py for the release.
 Usage: PYTHONPATH=src python bin/streams/stream_detection_figure.py [--rel dr3|dr4]
-       -> plots[/dr4]/stream_detection.png and .pdf
+       -> plots[/dr4]/stream_detection.png
 """
 import json, sys
 from pathlib import Path
@@ -50,7 +50,7 @@ def main():
                          "xtick.top": True, "ytick.right": True})
     H = np.load(RD.P[REL]/"raw_data_tracks_hist.npz"); T, Fi = fits()
     col, halo = plt.cm.plasma(0.10), [pe.Stroke(linewidth=3.4, foreground="w"), pe.Normal()]
-    band = plt.cm.plasma(0.55)
+    halo_thin = [pe.Stroke(linewidth=2.4, foreground="w"), pe.Normal()]
     fig, ax = plt.subplots(3, 3, figsize=(16, 10.5), sharex=True, gridspec_kw=dict(hspace=0.06, wspace=0.07))
     ext = lambda q: (RD.E1[0], RD.E1[-1], RD.EY[q][0], RD.EY[q][-1])
     ims = [None]*3
@@ -63,14 +63,13 @@ def main():
         kw = dict(origin="lower", aspect="auto", extent=ext(q), interpolation="bicubic")
         ims[0] = ax[i, 0].imshow(raw.T, cmap="Greys", norm=PowerNorm(0.5, vmin=VMIN1, vmax=VMAX1), **kw)
         ims[1] = ax[i, 1].imshow(z.T, cmap="RdBu_r", vmin=-4, vmax=4, **kw)
-        ims[2] = ax[i, 2].imshow(z.T, cmap="Greys", vmin=-0.5, vmax=4.5, **kw)
+        ims[2] = ax[i, 2].imshow(z.T, cmap="Greys", vmin=0., vmax=3.0, **kw)
         a = ax[i, 2]
-        for key, ls in ((q, "-"), ("branch", "--")) if q == "dphi2" else ((q, "-"),):
+        for key, ls in ((q, "-"), ("branch", "-.")) if q == "dphi2" else ((q, "-"),):
             t = Fi[key]
-            a.fill_between(t["g"], t["m"]-t["s"], t["m"]+t["s"], color=band, alpha=0.28, lw=0)
             for sg in (-1, 1):
-                a.plot(t["g"], t["m"]+sg*t["s"], ":", color=col, lw=1.1, path_effects=halo)
-            a.plot(t["g"], t["m"], ls, color=col, lw=1.8, path_effects=halo,
+                a.plot(t["g"], t["m"]+sg*t["s"], "--", color=col, lw=1.0, dashes=(4, 2.5), path_effects=halo_thin)
+            a.plot(t["g"], t["m"], ls if key == "branch" else "-", color=col, lw=1.3, path_effects=halo, alpha=0.9,
                    label={"dphi2": "main track", "branch": "upper branch"}.get(key, "track"))
         for j in range(3):
             ax[i, j].set(xlim=XL, ylim=YL[q])
@@ -89,8 +88,7 @@ def main():
         cb.set_label(lab, fontsize=10)
     fig.suptitle(rf"$\omega$ Cen stream in Gaia {REL.upper()}", fontsize=14, y=0.93)
     od = ROOT/("plots" if REL == "dr3" else "plots/dr4")
-    for ext_ in ("png", "pdf"):
-        fig.savefig(od/f"stream_detection.{ext_}", dpi=200, bbox_inches="tight")
+    fig.savefig(od/"stream_detection.png", dpi=200, bbox_inches="tight")
     print(od/"stream_detection.png")
 
 
