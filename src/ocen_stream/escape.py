@@ -17,16 +17,26 @@ SIGMA = np.array([.35, 23., 12., 20., 22.])
 R_ALPHA_CORRELATION = -.7
 
 
+def chen_transform(z):
+    """(r/rJ, phi, theta, alpha, beta) [deg] from standard normal draws z (number, 5): corr(r, alpha) via z[:, 3]."""
+    z = np.array(z, float, copy=True)
+    z[:, 3] = R_ALPHA_CORRELATION * z[:, 0] + np.sqrt(1 - R_ALPHA_CORRELATION**2) * z[:, 3]
+    return MEAN + SIGMA * z
+
+
+def chen_normals(rng, number):
+    """The standard normal draws behind chen_parameters (rows giving r <= 0 redrawn, same rng call order)."""
+    z = rng.normal(size=(number, 5))
+    bad = chen_transform(z)[:, 0] <= 0
+    while bad.any():
+        z[bad] = chen_normals(rng, int(bad.sum()))
+        bad = chen_transform(z)[:, 0] <= 0
+    return z
+
+
 def chen_parameters(rng, number):
     """Draw (r/rJ, phi, theta, alpha, beta); angular values are degrees."""
-    z = rng.normal(size=(number, 5))
-    z[:, 3] = R_ALPHA_CORRELATION * z[:, 0] + np.sqrt(1 - R_ALPHA_CORRELATION**2) * z[:, 3]
-    values = MEAN + SIGMA * z
-    bad = values[:, 0] <= 0
-    while bad.any():
-        values[bad] = chen_parameters(rng, int(bad.sum()))
-        bad = values[:, 0] <= 0
-    return values
+    return chen_transform(chen_normals(rng, number))
 
 
 def chen_release_ic(orbit, rj, rotation, rng, escape_speed):

@@ -73,6 +73,7 @@ def provenance(inputs, fake):
     r = dict(fake=str(fake) if fake else False, box={k: list(v) for k, v in LIM.items()}, **{f.name: h(f) for f in [src/"pilots.py", src/"smc.py", src/"gpupipe.py", src/"jaxscore.py", src/"jaxmodel.py",
                                                        src/"jaxspray.py", src/"cuspray.py", src/"cspray.py", src/"csrc"/"spray.c"]})
     if not fake:
+        r["spray_recipe"] = os.environ.get("OCEN_SPRAY_RECIPE", "fardal")              # release law (jaxmodel.RECIPE), 2026-12-04
         r.update({f: h(Path(inputs)/f) for f in ("host_tables.npz", "spray_inputs.npz", "score_inputs.npz", "points.json")})
         r["environment"] = environment()
     return r
@@ -166,7 +167,9 @@ class Evaluator:
         import jax.numpy as jnp
         from concurrent.futures import ThreadPoolExecutor
         from . import jaxmodel as JM, jaxscore as JS, cuspray
-        self.stage = {}; bk = self.bank(seed); n = len(U); c2, c2l = np.full(n, np.inf), np.full(n, np.inf); M, E = np.full((n, 25), np.nan), np.full((n, 25), np.nan)
+        self.stage = {}; bk = self.bank(seed); n = len(U); c2, c2l = np.full(n, np.inf), np.full(n, np.inf)
+        nd = 2*len(self.si["keep"])+self.si["D"]["pmra_k"].shape[0]+self.si["D"]["pmdec_k"].shape[0]   # data-vector length (was fixed at 25)
+        M, E = np.full((n, nd), np.nan), np.full((n, nd), np.nan)
 
         def prep(u):
             try:

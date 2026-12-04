@@ -16,6 +16,14 @@ import jax.numpy as jnp
 from . import jaxspray as J
 
 T_MYR = 977.79222168; KMS_MASYR = 4.740470463533348
+import os
+RECIPE = os.environ.get("OCEN_SPRAY_RECIPE", "fardal")   # release law (2026-12-04, docs/CHEN_RELEASE_PLAN.md): fardal (default) |
+                                                         # chen (Chen+2025, point-mass escape speed as their reference code) |
+                                                         # chen_sat (Chen+2025 with the escape speed of the cluster potential)
+RECIPES = ("fardal", "chen", "chen_sat")
+if RECIPE not in RECIPES:
+    raise ValueError(f"OCEN_SPRAY_RECIPE={RECIPE!r}: one of {RECIPES}")
+CHEN_MEAN = (1.6, -30., 0., 20., 0.); CHEN_SD = (0.35, 23., 12., 20., 22.); CHEN_R_ALPHA = -0.7   # Chen+2025 Eq. 4
 SPRAY_ACC = 1e-6   # DOP853 tolerance for the particles: 2.2x less work than 1e-8; chi2 equal within the 1e-8-vs-AGAMA noise near the best
                    # fit (gpu_tolerance_scan.py, 2026-10-25; at poor-fit points chi2 moves by 5-15 under any small numerical change)
 
@@ -25,7 +33,8 @@ def load_inputs(path, dtype=jnp.float64):
     return dict(A=f(z["A"]), b=f(z["b"]), vsun=f(z["vsun"]), Agal=f(z["Agal"]), ra=f(z["ra"]), dec=f(z["dec"]), vlos=f(z["vlos"]),
                 sat=f(np.pad(z["sat_coef"], (2, 2), mode="edge")), lr0=f(z["lr0"]), dlr=f(z["dlr"]), nr=z["sat_coef"].size,
                 mtot=f(z["sat_mtot"]), G=f(z["G"]), lrm=f(np.log(z["r_kpc"])), mr=f(z["M_enc"]), bank=f(z["bank"]), T=f(z["T"]),
-                window=f(z["window_myr"]/T_MYR), nrel=int(z["nrel"]), max_age=f(z["max_age_myr"]/T_MYR))
+                window=f(z["window_myr"]/T_MYR), nrel=int(z["nrel"]), max_age=f(z["max_age_myr"]/T_MYR),
+                **({"bank_chen": f(z["bank_chen"])} if "bank_chen" in z.files else {}))
 
 
 def today_xv(d, pmra, pmdec, inp):
@@ -83,6 +92,28 @@ def release_ic(orbit, rj, vj, Rm, bank):
     ic = jnp.repeat(orbit, 2, axis=0)
     dx = jnp.einsum("ni,nij->nj", jnp.stack((rx, z0, rz), 1), R2); dv = jnp.einsum("ni,nij->nj", jnp.stack((z0, rvy, rvz), 1), R2)
     return jnp.concatenate((ic[:, :3]+dx, ic[:, 3:]+dv), 1), s
+
+
+def release_ic_chen(orbit, rj, Rm, bank, tb, sat_speed=False):
+    """Chen+2025 offsets (arXiv:2408.01496 Eqs. 2-4; reference code ybillchen/particle_spray), interleaved (trailing, leading =
+    point inversion) per release point, from bank = (5, 2N) standard normal draws (escape.chen_normals). Basis Rm as Fardal
+    (x away from the Galactic centre, z along L); |dv| = sqrt(2 G M_tot / Dr) (point mass, as the reference code), or with
+    sat_speed the escape speed of the cluster potential sqrt(-2 Phi_sat(Dr)) (as escape.chen_release_ic)."""
+    m, sd = jnp.array(CHEN_MEAN), jnp.array(CHEN_SD)
+    z3 = CHEN_R_ALPHA*bank[0]+jnp.sqrt(1-CHEN_R_ALPHA**2)*bank[3]
+    q = m[:, None]+sd[:, None]*jnp.stack((bank[0], bank[1], bank[2], z3, bank[4]))
+    s = jnp.tile(jnp.array([1., -1.]), rj.size); Dr = q[0]*jnp.repeat(rj, 2)
+    ph, th, al, be = (jnp.deg2rad(q[k]) for k in (1, 2, 3, 4))
+    if sat_speed:
+        k = (jnp.log(Dr)-tb["lr0"])/tb["dlr"]
+        phis = jnp.where(k < tb["nr"]-1, J._spline1(tb["sat"], jnp.maximum(k, 0.), tb["nr"]), -tb["G"]*tb["mtot"]/Dr)
+        v = jnp.sqrt(-2*phis)
+    else:
+        v = jnp.sqrt(2*tb["G"]*tb["mtot"]/Dr)
+    dx = (s*Dr)[:, None]*jnp.stack((jnp.cos(th)*jnp.cos(ph), jnp.cos(th)*jnp.sin(ph), jnp.sin(th)), 1)
+    dv = (s*v)[:, None]*jnp.stack((jnp.cos(be)*jnp.cos(al), jnp.cos(be)*jnp.sin(al), jnp.sin(be)), 1)
+    R2 = jnp.repeat(Rm, 2, axis=0); ic = jnp.repeat(orbit, 2, axis=0)
+    return jnp.concatenate((ic[:, :3]+jnp.einsum("ni,nij->nj", dx, R2), ic[:, 3:]+jnp.einsum("ni,nij->nj", dv, R2)), 1), s
 
 
 def yoshida4_chi(ic, t0, tb, dt):
@@ -151,9 +182,9 @@ def release_prepare(params, ht, inp, trel):
     return tb, orbit_r
 
 
-def release_finish(tb, orbit_r, trel, inp, keep):
-    """GPU part of release (r_J, Fardal offsets; one model per call, so its bits never depend on other models)."""
-    ic, rj = _release_ic_jit(orbit_r, jnp.asarray(trel), tb, inp)
+def release_finish(tb, orbit_r, trel, inp, keep, recipe=None):
+    """GPU part of release (r_J, offsets of the release law RECIPE; one model per call, so its bits never depend on other models)."""
+    ic, rj = _release_ic_jit(orbit_r, jnp.asarray(trel), tb, inp, recipe or RECIPE)
     return tb, ic[keep], jnp.repeat(jnp.asarray(trel), 2)[keep], jnp.repeat(rj, 2)[keep]
 
 
@@ -165,9 +196,13 @@ def _orbit_resample(xv0, tb, T, trel, n_grid=39112):
     return tcu, H(tcu), H(trel)
 
 
-def _release_ic(orbit_r, trel, tb, inp):
+def _release_ic(orbit_r, trel, tb, inp, recipe="fardal"):
     rj, vj, Rm = rj_vj_R(orbit_r, trel, tb, inp)
-    return release_ic(orbit_r, rj, vj, Rm, inp["bank"])[0], rj
+    if recipe == "fardal":
+        return release_ic(orbit_r, rj, vj, Rm, inp["bank"])[0], rj
+    if "bank_chen" not in inp:
+        raise ValueError("Chen release needs bank_chen in spray_inputs.npz (gpu_spray_export.py --add-chen)")
+    return release_ic_chen(orbit_r, rj, Rm, inp["bank_chen"], tb, sat_speed=(recipe == "chen_sat"))[0], rj
 
 
 def spray(params, ht, inp, trel, keep, dt=0.2/T_MYR, flag_rj=0.5, rtol=1e-6, pad=512, method="dop853", acc=SPRAY_ACC, n_att=32, handoff=None):
@@ -363,7 +398,7 @@ def centre_orbit_dop853(xv0, tb, T, acc=1e-12, nmax=32768):
 
 _orbit_jit = jax.jit(centre_orbit_dop853, static_argnames=("acc", "nmax"))
 _orbit_resample_jit = jax.jit(_orbit_resample)
-_release_ic_jit = jax.jit(_release_ic)
+_release_ic_jit = jax.jit(_release_ic, static_argnames="recipe")
 ORBIT_ACC = 1e-10            # same accuracy vs AGAMA as 1e-12 (0.06 pc over the last 700 Myr, = AGAMA's own closure); 5.7k steps
 
 
