@@ -36,3 +36,21 @@ processes on both nodes, wall time <= 1.2x default.
    rely on (e.g. the Fardal-Chen gap).
 3. Arm C (release on CPU): A includes it as fallback; B drops it.
 4. Old-commit control: B round 1 wanted it; conceded in round 2 (irrelevant to this bug).
+
+## Results (jobs 42529964 on gpu-q-5, 42530694 on gpu-q-29; commit 6e5da2b/bf7d73c; 18 processes, ~45 GPU-min)
+Sets per process: 20 logged + 10 near-truth mock models per law, 10 best real-data Fardal models (SMC population top 10).
+| arm | processes | first stage differing from A1 | identical within arm (all processes, both nodes) | batch time |
+|---|---|---|---|---|
+| A default | 7 (5 + 2) | axi (host tables, host_for), orb; a few score only (m, e) | no | 33.8 s (fardal_logged) |
+| L load A1's autotune results | 3 (2 + 1) | none: = A1 in every model and stage | yes | 33.3 s |
+| Z autotune_level=0 + deterministic_ops | 3 (2 + 1) | rj (another fixed kernel choice) | yes | 33.7 s |
+| C release on the CPU | 4 (2 + 2) | params (r_cr on the CPU) | yes except chen_logged (scoring on the GPU) | 38.4 s |
+| R replay A1's release (first 3 models per set) | 1 | replayed models = A1 | - | - |
+- Cause confirmed: XLA GPU autotuning picks different kernels per process (A1-A7 autotune dumps all differ, 12-34 lines); loading one
+  set of choices (L) reproduces A1 bit for bit on both nodes. First affected stage: the host tables (host_for), shared by both laws;
+  scoring also affected. Chen's 18/20 earlier was not immunity.
+- Fix that passes: Z (autotune off + deterministic ops): bit-identical across 3 processes on 2 nodes, no slowdown.
+- Cross-process sd of chi2 with default settings (arm A, 7 processes): real-data Fardal best 10 (chi2 93-96): median 0.14, max 0.41;
+  Fardal near-truth mock: median 0.45 (max 3.8 at chi2 299); Chen near-truth mock: median 5.9, max 18 (chi2 4-820; e.g. 54 +- 18).
+  Z values at the real-data best 10 differ from the arm-A mean by -0.49 .. +0.69 (another kernel choice, within the known noise).
+- Finished results: main SMC best and the step-2 rescore (94.56 +- 0.46) stand: process sd 0.1-0.4 there, as the chaos offsets.
