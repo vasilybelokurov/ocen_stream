@@ -50,7 +50,9 @@ def run_start(ev, out, name, x0, sigma0, budget, popsize, seed, tolx, log=print)
         es = cma.CMAEvolutionStrategy(list(np.clip(x0, 1e-3, 1-1e-3)), sigma0,
                                       dict(bounds=[0, 1], popsize=popsize, maxfevals=budget, seed=seed, tolx=tolx, tolfun=1e-1,
                                            tolfunhist=1e-1, verbose=-9))
-        tr = dict(name=name, x0=list(map(float, x0)), sigma0=sigma0, nev=[], best=[], median=[], sigma=[])
+        tr = dict(name=name, x0=list(map(float, x0)), sigma0=sigma0, nev=[], best=[], median=[], sigma=[],
+                  chi2_x0=float(ev(np.asarray(x0)[None], f"cma_{name}_x0")[0]))                # reference: chi2 at the start point
+        log(f"{name}: start chi2 {tr['chi2_x0']:.2f}", flush=True)
     while not es.stop():
         X = np.array(es.ask()); c = ev(X, f"cma_{name}"); f = np.where(np.isfinite(c), c, BIG); es.tell(list(X), list(f))
         tr["nev"].append(int(es.countevals)); tr["best"].append(float(f.min())); tr["median"].append(float(np.median(f)))
