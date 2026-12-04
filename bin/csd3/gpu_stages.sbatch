@@ -11,7 +11,7 @@
 # bin/streams/check_gpu_stages.py on fixed model sets (both laws: 20 logged bad + 10 near-truth mock models; Fardal: 10 best real-data
 # models), stage hashes per model. PART=1 (first node): A1-A5 default (autotune results dumped), R1 replay of A1's release,
 # L1-L2 load A1's autotune results, Z1-Z2 autotune off + deterministic ops, C1-C2 release on the CPU.
-# PART=2 (another node, after part 1): A6-A7, L3, Z3, C3. ~2-3 min per process.
+# PART=2 (another node): A6-A7, L3, Z3, C3-C4 (TIME=01:00:00). ~7 min per process (start-up + compile ~5 min).
 set -uo pipefail
 module purge
 W=/rds/user/$USER/hpc-work/ocen; CODE=$HOME/ocen_cma; I=$W/inputs; O=$W/runs/gpu_stages_20261204; CFG=$I/gpu_stages_config.json
@@ -26,7 +26,8 @@ if [ "${PART:-1}" = 1 ]; then
   run R1 "" --replay $O
   for k in 1 2; do run L$k "--xla_gpu_load_autotune_results_from=$O/autotune_A1.txt"; run Z$k "$Z"; run C$k "" --release-cpu; done
 else
-  for k in 6 7; do run A$k "--xla_gpu_dump_autotune_results_to=$O/autotune_A$k.txt"; done
-  run L3 "--xla_gpu_load_autotune_results_from=$O/autotune_A1.txt"; run Z3 "$Z"; run C3 "" --release-cpu
+  for k in 6 7; do run A$k "--xla_gpu_dump_autotune_results_to=$O/autotune_A$k.txt"; done        # part 1 reaches ~Z1 in 1 h (~7 min
+  run L3 "--xla_gpu_load_autotune_results_from=$O/autotune_A1.txt"; run Z3 "$Z"                     # per process): the C arm runs here
+  run C3 "" --release-cpu; run C4 "" --release-cpu
 fi
 echo "done $(date)"
