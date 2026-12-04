@@ -30,7 +30,7 @@ for f in sorted(glob.glob(str(O/"log/*.npz"))):
 U, C, B = np.concatenate(U), np.concatenate(C), np.concatenate(B)
 keys = [(u.tobytes(), b) for u, b in zip(U, B)]; m = json.loads((O/"manifest.json").read_text()); st = np.load(O/"smc_state.npz")
 ev = PL.Evaluator(MOCK, O.parent/f"{O.name}_recheck"); idx = np.linspace(0, len(U)-1, 3).astype(int); c2 = ev(U[idx], "recheck")
-res = dict(a=r.returncode == 0, b=len(set(keys)) == len(keys), c=(m["spray_recipe"] == rc and m["backend"] == "cpu"),
+res = dict(a=r.returncode == 0, b=len(set(keys)) == len(keys), c=(m["spray_recipe"] == rc and m["backend"] == PL.BACKEND),
            d=bool(np.array_equal(c2, C[idx])), e=bool(np.isclose(float(st["beta"]), 1e-4)))
 print(f"{rc}: {len(U)} models logged; best chi2 {np.nanmin(C):.2f} median {np.nanmedian(C):.1f}; beta {float(st['beta']):.2g}; recheck {np.round(c2, 6).tolist()} vs {np.round(C[idx], 6).tolist()}")
 print(f"{rc}: " + "  ".join(f"({k}) {'PASS' if v else 'FAIL'}" for k, v in res.items()))

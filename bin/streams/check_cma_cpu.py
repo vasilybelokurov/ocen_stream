@@ -31,7 +31,7 @@ for f in sorted(glob.glob(str(O/"log/*.npz"))):
 U, C, B, T = np.concatenate(U), np.concatenate(C), np.concatenate(B), np.concatenate(T)
 keys = [(u.tobytes(), b) for u, b in zip(U, B)]; m = json.loads((O/"manifest.json").read_text()); tr = json.loads((O/"cma_off.json").read_text())
 gen = T == "cma_off"; ev = PL.Evaluator(MOCK, O.parent/f"{O.name}_recheck"); idx = np.flatnonzero(gen)[[0, 19, 39]]; c2 = ev(U[idx], "recheck")
-res = dict(a=r.returncode == 0, b=len(set(keys)) == len(keys), c=(m["spray_recipe"] == rc and m["backend"] == "cpu"),
+res = dict(a=r.returncode == 0, b=len(set(keys)) == len(keys), c=(m["spray_recipe"] == rc and m["backend"] == PL.BACKEND),
            d=bool(np.array_equal(c2, C[idx])), e=tr["fbest"] < tr["chi2_x0"], f=tr["nev"] == [20, 40, 60] and int(gen.sum()) == 60)   # pycma stops after the generation that passes maxfevals: 3 x 20, as uninterrupted
 S = json.loads((O/"summary.json").read_text())
 print(f"{rc}: start chi2 {tr['chi2_x0']:.2f}; generation best {[round(x, 2) for x in tr['best']]}; run best {tr['fbest']:.2f}; "
