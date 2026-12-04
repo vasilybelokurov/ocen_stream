@@ -35,6 +35,9 @@ from stream_spline_fit import basis
 from ocen_stream.path import project_gc
 
 NBOOT, DROP = 8, ((6., 9.),)
+PM_DROP = (28.,)   # PM knots removed from the data vector (2026-12-04, user): phi1 28 lies beyond the visible stream signal in both
+                   # releases; the knot follows the mask window, not the stream (plots/dr4/pmdec_far_end.png). Removal = marginalising
+                   # the Gaussian knot likelihood over it (row and column deleted from the knot covariance); the spline fit is unchanged.
 J = lambda n: json.loads((ROOT/f"results/plot_data/{n}.json").read_text())
 
 
@@ -43,8 +46,9 @@ def data_vector():
     pk = np.array([0.5*sum(w["phi1"]) for w in win]); out = dict(pk=pk, win=win, sky_c=np.array([w["c"] for w in win]), sky_ce=np.array([w["c_err"] for w in win]),
                                                                    sky_s=np.array([w["s"] for w in win]), sky_se=np.array([w["s_err"] for w in win]))
     for q in ("pmra", "pmdec"):
-        f = F[q]; n = len(f["fit"]["m"]["knots"]); out[q+"_k"] = np.array(f["fit"]["m"]["knots"])
-        out[q] = np.array(f["fit"]["m"]["values"]); out[q+"_C"] = np.array(f["cov"])[:n, :n]; out[q+"_W"] = f["window"]
+        f = F[q]; kn = np.array(f["fit"]["m"]["knots"]); n = len(kn); keep = ~np.isin(np.round(kn, 3), PM_DROP)
+        out[q+"_k"] = kn[keep]; out[q] = np.array(f["fit"]["m"]["values"])[keep]
+        out[q+"_C"] = np.array(f["cov"])[:n, :n][np.ix_(keep, keep)]; out[q+"_W"] = f["window"]
     return out
 
 
