@@ -38,7 +38,7 @@ launched here.
   1e-10 relative.
 - T4 Distribution: ICs mapped back to the cluster frame recover the paper's means / sds / correlation within sampling error
   (5 sigma); `chen`: |dv| = sqrt(2 G M / Dr) to 1e-12; `chen_sat`: energy in the cluster potential = 0 to 1e-12.
-- T5 End to end at the current best fit (final_a12.5_0): GPU spray under fardal / chen / chen_sat runs, particle counts, scores
+- T5 End to end at the current best fit (main-run best, smc_main_n1200; chi2 94.9 on the 25-number vector): GPU spray under fardal / chen / chen_sat runs, particle counts, scores
   deterministic (two runs bit-identical); maps of the three streams against the data; data-vector summaries and chi2.
   Not a verdict on Chen: the parameters were fitted with Fardal.
 
