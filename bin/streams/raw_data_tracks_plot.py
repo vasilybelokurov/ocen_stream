@@ -106,7 +106,7 @@ def combine():
                 a.plot(t["g"], t["m"], "-", color=col, lw=1.6, path_effects=halo, label="spline track")
                 for sgn in (-1, 1):
                     a.plot(t["g"], t["m"]+sgn*t["s"], ":", color=col, lw=1.3, path_effects=halo, label=r"$\pm$ intrinsic width" if sgn > 0 else None)
-                a.plot(t["k"], np.interp(t["k"], t["g"], t["m"]), "D", color=col, mec="w", ms=6, label="knots (28: dropped from fit)")
+                a.plot(t["k"], np.interp(t["k"], t["g"], t["m"]), "D", color=col, mec="w", ms=6, label="knots")
             a.set(ylim=(EY[q][0], EY[q][-1]), xlim=(E1[0], E1[-1]), ylabel=lab[q][0])
             a.set_title(f"Gaia {rel.upper()}  {lab[q][0].split(' [')[0]}: stars in CMD + {lab[q][1]} "
                         + ("(N - B)/sqrt(B)" if BG else "(counts / column median)"), fontsize=10)
