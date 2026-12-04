@@ -11,6 +11,7 @@
 - bank_chen (5, 2 nrel): the normal draws of escape.chen_parameters for default_rng(SEED) (rows with r <= 0 redrawn as there), so
   the JAX Chen release reproduces grid4_common.make_spray(seed=SEED, escape_recipe='chen24') particle by particle (2026-12-04).
 Usage: PYTHONPATH=src python bin/streams/gpu_spray_export.py [SEED] [NREL] -> results/gpu/spray_inputs.npz
+       PYTHONPATH=src python bin/streams/gpu_spray_export.py SEED NREL --out FILE.npz   (another release seed, written elsewhere)
        PYTHONPATH=src python bin/streams/gpu_spray_export.py --add-chen   (adds bank_chen to the existing file, other arrays kept)
 """
 import sys
@@ -25,9 +26,12 @@ from ocen_stream.frames import galcen, OCEN_OBS
 from ocen_stream.restricted import agama_kpc, satellite_potential, FrozenCore
 
 ADD_CHEN = "--add-chen" in sys.argv; sys.argv = [a for a in sys.argv if a != "--add-chen"]
+_OUT = None
+if "--out" in sys.argv:                                                     # other release seeds (2026-12-04): write elsewhere
+    i = sys.argv.index("--out"); _OUT = Path(sys.argv[i+1]).resolve(); del sys.argv[i:i+2]
 SEED = int(sys.argv[1]) if len(sys.argv) > 1 else 3150002                 # final_c0_2 (fit_knot_nm.py chain c0, final 2)
 NREL = int(sys.argv[2]) if len(sys.argv) > 2 else 256000
-OUT = ROOT/"results/gpu/spray_inputs.npz"
+OUT = _OUT or ROOT/"results/gpu/spray_inputs.npz"
 
 
 def affine(frame="gravity21"):
@@ -62,7 +66,7 @@ def main():
     np.savez(OUT, A=A, b=b, vsun=vsun, Agal=Agal, ra=OCEN_OBS["ra"], dec=OCEN_OBS["dec"], vlos=OCEN_OBS["vlos"],
              sat_coef=spline_filter(sphi, order=3, mode="nearest"), lr0=lr[0], dlr=lr[1]-lr[0], sat_mtot=-sphi[-1]*rr[-1]/agama.G, G=agama.G,
              r_kpc=r_kpc, M_enc=M, bank=bank, bank_chen=bank_chen(SEED, NREL), seed=SEED, nrel=NREL, window_myr=1000., max_age_myr=700., T=T)
-    print(f"{OUT.relative_to(ROOT)}: seed {SEED}, nrel {NREL}, {OUT.stat().st_size/1e6:.1f} MB")
+    print(f"{OUT}: seed {SEED}, nrel {NREL}, {OUT.stat().st_size/1e6:.1f} MB")
 
 
 if __name__ == "__main__":
