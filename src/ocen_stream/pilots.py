@@ -136,7 +136,7 @@ class Log:
             if mf.exists() and json.loads(mf.read_text()) != prov:
                 raise RuntimeError(f"{mf}: log written with other inputs/sources; use a new --out")
             mf.write_text(json.dumps(prov, indent=1))
-        for f in sorted(self.d.glob("*.npz")):
+        for f in sorted(self.d.glob("[0-9]*.npz")):                                     # not a .tmp left by a process killed mid-write
             z = np.load(f)
             for k in range(len(z["chi2"])):
                 self.cache[(z["u"][k].tobytes(), int(z["bank"][k]))] = (float(z["chi2"][k]), float(z["chi2ld"][k]))

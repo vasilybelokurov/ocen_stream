@@ -43,3 +43,14 @@ def test_log_refuses_other_environment(tmp_path):
     PL.Log(tmp_path, dict(a=1, environment=env)); PL.Log(tmp_path, dict(a=1, environment=env))   # same environment: accepted
     with pytest.raises(RuntimeError):
         PL.Log(tmp_path, dict(a=1, environment=dict(env, gpu="another GPU")))
+
+
+def test_log_ignores_tmp_left_by_kill(tmp_path):
+    """a process killed inside Log.write leaves an empty .NNNNNN.tmp.npz; the next Log must ignore it (GPU ladder, 2026-12-04)."""
+    import numpy as np
+    from ocen_stream.pilots import Log
+    L = Log(tmp_path); u = np.full((2, 9), 0.5); u[1, 0] = 0.25
+    L.write(dict(u=u, chi2=np.array([1., 2.]), chi2ld=np.array([3., 4.]), bank=np.array([7, 7]), tag=np.array(["t", "t"]), s=np.zeros(2)))
+    (tmp_path/"log"/".000001.tmp.npz").write_bytes(b"")
+    L2 = Log(tmp_path)
+    assert L2.n == 1 and L2.cache[(u[1].tobytes(), 7)] == (2., 4.)
