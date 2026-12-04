@@ -16,18 +16,38 @@ from pathlib import Path
 import numpy as np
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; import matplotlib.patheffects as pe
 from scipy.ndimage import gaussian_filter
-from matplotlib.colors import PowerNorm
+from matplotlib.colors import PowerNorm, AsinhNorm
 ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT/"bin/streams"), str(ROOT/"src")]
 import raw_data_tracks_plot as RD  # noqa: E402
 from stream_spline_fit import basis  # noqa: E402
 
 REL = sys.argv[sys.argv.index("--rel")+1] if "--rel" in sys.argv else "dr3"
 XL = (-3, 29)
+ZMAX, ZLIN = 15.0, 2.0   # cols 2-3: asinh stretch, linear below ZLIN sigma, saturates at ZMAX
 VMIN1, VMAX1 = 0.5, 6.0                # col 1 range (N / column median), sqrt stretch, all rows
-SM1 = dict(dphi2=1.6, pmra=1.0, pmdec=1.0)   # col 1 smoothing [pixels]   # col 1 upper limits (N / column median), sqrt stretch
-YL = dict(dphi2=(-9, 9), pmra=(-21, 1), pmdec=(-14, -3))
+SM2 = dict(dphi2=(1, 2), pmra=(1, 2), pmdec=(1, 1.5))   # cols 2-3 kernel sigma [pixels]: phi1 1 deg; dphi2 0.5 deg,
+                                                         # pmra 0.5, pmdec 0.3 mas/yr (about the stream width)
+SM1 = dict(dphi2=(0.8, 1.6), pmra=(0.5, 1.0), pmdec=(0.5, 1.0))   # col 1 smoothing [pixels] (phi1, y)   # col 1 upper limits (N / column median), sqrt stretch
+YL = dict(dphi2=(-15, 15), pmra=(-21, 1), pmdec=(-14, -3))
 YLAB = dict(dphi2=r"$\Delta\phi_2$ [deg]", pmra=r"$\mu_{\alpha*}$ [mas yr$^{-1}$]", pmdec=r"$\mu_\delta$ [mas yr$^{-1}$]")
 SEL = dict(dphi2=r"$\mu_{\alpha*}$ + $\mu_\delta$ masks", pmra=r"sky + $\mu_\delta$ masks", pmdec=r"sky + $\mu_{\alpha*}$ masks")
+
+
+NB1 = 2                                  # phi1 rebinning factor: cached 0.5-deg columns -> 1-deg bins
+E1 = RD.E1[::NB1]
+
+
+def rebin(h):
+    """sum NB1 adjacent phi1 columns."""
+    return h[:len(h)//NB1*NB1].reshape(-1, NB1, h.shape[1]).sum(1)
+
+
+def significance(N, B, sig):
+    """matched-filter significance: Gaussian-smoothed excess / its Poisson error,
+    S = K*(N - B) / sqrt(K^2*B), K normalised Gaussian (sigma in pixels, per axis); K^2*B = G_{sigma/sqrt2}*B / (4 pi sx sy)."""
+    sx, sy = sig
+    var = gaussian_filter(B, (sx/np.sqrt(2), sy/np.sqrt(2)))/(4*np.pi*sx*sy)
+    return gaussian_filter(N-B, sig)/np.sqrt(np.maximum(var, 1e-3))
 
 
 def fits():
@@ -52,18 +72,18 @@ def main():
     col, halo = plt.cm.plasma(0.10), [pe.Stroke(linewidth=3.4, foreground="w"), pe.Normal()]
     halo_thin = [pe.Stroke(linewidth=2.4, foreground="w"), pe.Normal()]
     fig, ax = plt.subplots(3, 3, figsize=(16, 10.5), sharex=True, gridspec_kw=dict(hspace=0.06, wspace=0.07))
-    ext = lambda q: (RD.E1[0], RD.E1[-1], RD.EY[q][0], RD.EY[q][-1])
+    ext = lambda q: (E1[0], E1[-1], RD.EY[q][0], RD.EY[q][-1])
     ims = [None]*3
     for i, q in enumerate(("dphi2", "pmra", "pmdec")):
-        h = H[q]; B = RD.background(H, q, T)
+        h, B = rebin(H[q]), rebin(RD.background(H, q, T))   # background on the cached 0.5-deg columns, then summed
         hs = gaussian_filter(h, SM1[q]); cm = np.nanmedian(np.where(hs > 0, hs, np.nan), axis=1)[:, None]
         with np.errstate(invalid="ignore", divide="ignore"):
             raw = hs/np.where(cm > 0, cm, np.nan)
-        z = gaussian_filter((h-B)/np.sqrt(np.maximum(B, 1)), 1.0)
+        z = significance(h, B, SM2[q])
         kw = dict(origin="lower", aspect="auto", extent=ext(q), interpolation="bicubic")
         ims[0] = ax[i, 0].imshow(raw.T, cmap="Greys", norm=PowerNorm(0.5, vmin=VMIN1, vmax=VMAX1), **kw)
-        ims[1] = ax[i, 1].imshow(z.T, cmap="RdBu_r", vmin=-4, vmax=4, **kw)
-        ims[2] = ax[i, 2].imshow(z.T, cmap="Greys", vmin=0., vmax=3.0, **kw)
+        ims[1] = ax[i, 1].imshow(z.T, cmap="RdBu_r", norm=AsinhNorm(ZLIN, vmin=-ZMAX, vmax=ZMAX), **kw)
+        ims[2] = ax[i, 2].imshow(z.T, cmap="Greys", norm=AsinhNorm(ZLIN, vmin=0., vmax=ZMAX), **kw)
         a = ax[i, 2]
         for key, ls in ((q, "-"), ("branch", "-.")) if q == "dphi2" else ((q, "-"),):
             t = Fi[key]
@@ -79,13 +99,16 @@ def main():
         ax[i, 0].text(0.02, 0.95, "selection: CMD + "+SEL[q], transform=ax[i, 0].transAxes, va="top", fontsize=9,
                       bbox=dict(fc="w", ec="none", alpha=0.8, pad=2))
     ax[0, 2].legend(loc="lower right", fontsize=9, framealpha=0.85, handlelength=2.5)
-    for j, t in enumerate(("selected stars (counts / column median)", r"background subtracted, $(N-B)/\sqrt{B}$",
+    for j, t in enumerate(("selected stars (counts / column median)", "background subtracted: significance",
                            r"spline fits: track $\pm$ intrinsic width")):
         ax[0, j].set_title(t, fontsize=12)
         ax[-1, j].set_xlabel(r"$\phi_1$ [deg]")
-    for j, lab in enumerate(("N / median", r"$(N-B)/\sqrt{B}$", r"$(N-B)/\sqrt{B}$")):
+    for j, lab in enumerate(("N / median", r"smoothed $(N-B)$ / its Poisson error [$\sigma$]", r"significance [$\sigma$]")):
         cb = fig.colorbar(ims[j], ax=ax[:, j], orientation="horizontal", fraction=0.025, pad=0.07, aspect=40)
         cb.set_label(lab, fontsize=10)
+        if j:
+            cb.set_ticks([t for t in (-15, -5, -2, 0, 2, 5, 15) if j == 1 or t >= 0]); cb.set_ticklabels([f"{t:g}" for t in cb.get_ticks()])
+            cb.ax.minorticks_off()
     fig.suptitle(rf"$\omega$ Cen stream in Gaia {REL.upper()}", fontsize=14, y=0.93)
     od = ROOT/("plots" if REL == "dr3" else "plots/dr4")
     fig.savefig(od/"stream_detection.png", dpi=200, bbox_inches="tight")
