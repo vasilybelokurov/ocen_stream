@@ -22,6 +22,26 @@ NAMES = ("angle", "omega", "amp", "size", "dist", "pmra", "pmdec", "vc", "halo_q
 LIM = dict(angle=(0., 50.), omega=(20., 50.), amp=(0.6, 2.0), dist=(5.28, 5.78), vc=(200., 250.), halo_q=(0.65, 1.25))
 MU, MU_ERR, RBAR, D = (-3.250, -6.746), 0.022, 4.25, 9
 BACKEND = os.environ.get("OCEN_BACKEND", "cuda")    # cuda (cuspray, GPU) | cpu (cspray, e.g. local tests on the Mac; 2026-12-04)
+# XLA on the GPU picks kernels by timing them in each process (autotuning), so the same model gave different bits, and chi2 by up to
+# several units for Chen, in different processes (docs/reviews/gpu_repeat_review_20261204.md). Autotuning off + deterministic ops:
+# bit-identical across processes and nodes at the same speed. Set before JAX starts its backends; refused if too late.
+DET_XLA_FLAGS = ("--xla_gpu_autotune_level=0", "--xla_gpu_deterministic_ops=true")
+
+
+def _set_det_flags():
+    cur = os.environ.get("XLA_FLAGS", "").split(); miss = [f for f in DET_XLA_FLAGS if f not in cur]
+    bad = [f for f in cur if f.split("=")[0] in {d.split("=")[0] for d in DET_XLA_FLAGS} and f not in DET_XLA_FLAGS]
+    if bad:
+        raise RuntimeError(f"XLA_FLAGS has {bad}: the GPU evaluator needs {DET_XLA_FLAGS} (reproducible chi2)")
+    if miss:
+        from jax._src import xla_bridge
+        if xla_bridge.backends_are_initialized():
+            raise RuntimeError(f"JAX backends started before pilots set XLA_FLAGS {miss}: import ocen_stream.pilots first or export them")
+        os.environ["XLA_FLAGS"] = " ".join(cur+miss)
+
+
+if BACKEND == "cuda":
+    _set_det_flags()
 
 
 def r_cr(ht, omega, vc, q):
@@ -76,6 +96,7 @@ def provenance(inputs, fake):
     if not fake:
         r["spray_recipe"] = os.environ.get("OCEN_SPRAY_RECIPE", "fardal")              # release law (jaxmodel.RECIPE), 2026-12-04
         r["backend"] = BACKEND
+        r["xla_flags"] = os.environ.get("XLA_FLAGS", "")                                 # deterministic GPU kernels (2026-12-04)
         r.update({f: h(Path(inputs)/f) for f in ("host_tables.npz", "spray_inputs.npz", "score_inputs.npz", "points.json")})
         r["environment"] = environment()
     return r
