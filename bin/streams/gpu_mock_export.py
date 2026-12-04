@@ -6,6 +6,7 @@ at a chosen truth, measured with an independent score bank (seed 999, not the li
 its own random draws. Data errors and covariances are unchanged; no noise is added (Asimov). The spray is the C library (same code
 as the CUDA kernel). All other inputs are copied unchanged.
 Usage: PYTHONPATH=src python bin/streams/gpu_mock_export.py --inputs results/gpu --truth truth.json --out OUTDIR
+       Release law: OCEN_SPRAY_RECIPE (jaxmodel.RECIPE; recorded in OUT/truth.json).
        (truth.json: the 9 parameters of pilots.NAMES; the box limits in it are only recorded)
 """
 import argparse, hashlib, json, shutil
@@ -38,7 +39,7 @@ def main():
     lines = [f"{hashlib.sha256((O/f).read_bytes()).hexdigest()}  {f}" for f in ("host_tables.npz", "spray_inputs.npz", "score_inputs.npz", "points.json")]
     (O/"SHA256SUMS").write_text("\n".join(lines)+"\n")
     shift = {q: np.round((z[q]-old[q]), 3).tolist() for q in old}
-    (O/"truth.json").write_text(json.dumps(dict(truth=p, bank=a.bank, data_minus_real_data=shift), indent=1))
+    (O/"truth.json").write_text(json.dumps(dict(truth=p, bank=a.bank, spray_recipe=JM.RECIPE, data_minus_real_data=shift), indent=1))
     print("mock written to", O, "| truth", p, "| mock - real data:", shift)
 
 

@@ -21,6 +21,7 @@ import numpy as np
 NAMES = ("angle", "omega", "amp", "size", "dist", "pmra", "pmdec", "vc", "halo_q")
 LIM = dict(angle=(0., 50.), omega=(20., 50.), amp=(0.6, 2.0), dist=(5.28, 5.78), vc=(200., 250.), halo_q=(0.65, 1.25))
 MU, MU_ERR, RBAR, D = (-3.250, -6.746), 0.022, 4.25, 9
+BACKEND = os.environ.get("OCEN_BACKEND", "cuda")    # cuda (cuspray, GPU) | cpu (cspray, e.g. local tests on the Mac; 2026-12-04)
 
 
 def r_cr(ht, omega, vc, q):
@@ -74,6 +75,7 @@ def provenance(inputs, fake):
                                                        src/"jaxspray.py", src/"cuspray.py", src/"cspray.py", src/"csrc"/"spray.c"]})
     if not fake:
         r["spray_recipe"] = os.environ.get("OCEN_SPRAY_RECIPE", "fardal")              # release law (jaxmodel.RECIPE), 2026-12-04
+        r["backend"] = BACKEND
         r.update({f: h(Path(inputs)/f) for f in ("host_tables.npz", "spray_inputs.npz", "score_inputs.npz", "points.json")})
         r["environment"] = environment()
     return r
@@ -166,7 +168,7 @@ class Evaluator:
             return fake_chi2(U, self.fake)
         import jax.numpy as jnp
         from concurrent.futures import ThreadPoolExecutor
-        from . import jaxmodel as JM, jaxscore as JS, cuspray
+        from . import jaxmodel as JM, jaxscore as JS
         self.stage = {}; bk = self.bank(seed); n = len(U); c2, c2l = np.full(n, np.inf), np.full(n, np.inf)
         nd = 2*len(self.si["keep"])+self.si["D"]["pmra_k"].shape[0]+self.si["D"]["pmdec_k"].shape[0]   # data-vector length (was fixed at 25)
         M, E = np.full((n, nd), np.nan), np.full((n, nd), np.nan)
@@ -192,7 +194,13 @@ class Evaluator:
         t0 = np.asarray(rel[0][2]); t2 = time.perf_counter(); order = None
         if getattr(self, "slot_cost", None) is not None:                                  # launch order: predicted cost per particle slot
             order = np.argsort(-np.tile(self.slot_cost, len(rel)), kind="stable").astype(np.int32)
-        out = cuspray.integrate([(np.asarray(r[1]), t0, r[0]) for r in rel], JM.SPRAY_ACC, order=order)
+        if BACKEND == "cpu":                                                              # C DOP853 on the CPU (same integrator)
+            from . import cspray
+            nt = int(os.environ.get("OMP_NUM_THREADS", os.cpu_count()))
+            out = [cspray.integrate(np.asarray(r[1]), t0, r[0], JM.SPRAY_ACC, nthreads=nt) for r in rel]
+        else:
+            from . import cuspray
+            out = cuspray.integrate([(np.asarray(r[1]), t0, r[0]) for r in rel], JM.SPRAY_ACC, order=order)
         t3 = time.perf_counter()
         lc = np.mean([np.log1p(np.maximum(o[2], 0)) for o in out], 0); self.n_cost = getattr(self, "n_cost", 0)+1
         self.slot_cost = lc if self.n_cost == 1 else self.slot_cost+(lc-self.slot_cost)/min(self.n_cost, 50)   # running mean of log attempts
