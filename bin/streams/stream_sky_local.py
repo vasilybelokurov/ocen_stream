@@ -123,14 +123,18 @@ def plot(d, out, m2):
     a.plot(g, m1(g), "k--", lw=0.8, label="two-component main track")
     if HW_STRIP > 0:
         a.plot(g2, m2(g2)+HW_STRIP, "y-", lw=0.8); a.plot(g2, m2(g2)-HW_STRIP, "y-", lw=0.8, label="branch strip (excluded)")
-    W1 = F["dphi2_W6ext_nohole"]; a.plot(W1["grid"], W1["m"], "C2:", lw=1, label="global 1-comp spline (W6ext_nohole)")
+    W1 = F.get("dphi2_W6ext_nohole")                                  # DR3-only reference curve (one-component fit); absent for DR4
+    if W1:
+        a.plot(W1["grid"], W1["m"], "C2:", lw=1, label="global 1-comp spline (W6ext_nohole)")
     pk = np.array([0.5*sum(r["phi1"]) for r in out]); c = np.array([r["c"] for r in out]); ce = np.array([r["c_err"] for r in out]); s = np.array([r["s"] for r in out])
     for r in out:
         x = np.array(r["phi1"]); a.plot(x, r["c"]+r["g"]*(x-0.5*sum(x)), "k-", lw=2)
     a.errorbar(pk, c, ce, fmt="ko", ms=4, capsize=3, label="local fits (track +- err)"); a.errorbar(pk, c, s, fmt="none", ecolor="k", alpha=0.3, lw=6)
     a.set(xlim=(0, 25), ylim=(-6, 6), xlabel=r"$\phi_1$ [deg]", ylabel="v = $\\Delta\\phi_2$ - centre [deg]", title="(a) data - fixed background, (N-B)/sqrt(B); local fits (grey: +-width)"); a.legend(fontsize=7, loc="lower right")
     a = fig.add_subplot(gs[0, 5:]); se = np.array([r["s_err"] for r in out])
-    a.errorbar(pk, s, se, fmt="ko", capsize=3, label="local fits"); a.plot(W1["grid"], W1["s"], "C2:", label="global 1-comp spline")
+    a.errorbar(pk, s, se, fmt="ko", capsize=3, label="local fits")
+    if W1:
+        a.plot(W1["grid"], W1["s"], "C2:", label="global 1-comp spline")
     T = F["dphi2_sky_final"]; a.plot(T["grid"], T["s"], "k--", lw=0.8, label="two-component main"); a.axhline(SMAX, color="r", lw=0.5, ls=":")
     a.set(xlim=(0, 25), ylim=(0, 5), xlabel=r"$\phi_1$ [deg]", ylabel="intrinsic width [deg]", title="(b) width"); a.legend(fontsize=7)
     for k, (r, (a0, a1)) in enumerate(zip(out, zip(EDGES[:-1], EDGES[1:]))):
@@ -144,7 +148,7 @@ def plot(d, out, m2):
         if a0 >= STRIP[0]-3:
             mm = m2(np.array([0.5*(a0+a1)]))[0]; a.axvspan(mm-HW_STRIP, mm+HW_STRIP, color="y", alpha=0.2)
         a.axhline(0, color="k", lw=0.4); a.set(title=f"phi1 {a0:.0f}-{a1:.0f}: c {r['c']:+.2f}, s {r['s']:.2f}, N {r['n_stars']}", xlabel="v [deg]")
-    fig.savefig(rp(f"plots/stream_sky_local{SUF}.png"), dpi=85); print(f"plots/stream_sky_local{SUF}.png")
+    out = rp(f"plots/stream_sky_local{SUF}.png"); fig.savefig(out, dpi=85); print(out)
 
 
 def maps():
