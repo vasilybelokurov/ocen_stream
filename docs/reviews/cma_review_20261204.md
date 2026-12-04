@@ -46,3 +46,23 @@ A = code / optimiser; B = science / statistics. No GPU runs; the reviewers did l
 5. Production: both recipes, same protocol, 6-8 starts x 1,000.
 6. Finalists: select on banks 101-104 (with chaos offsets); report on 2-3 SEEDs x offsets x banks 109-112.
 Needs new code: spray inputs with other SEEDs (CPU export), a Chen mock data vector, the fake with bank noise, the fixes in item 7.
+
+## Step 0 result (2026-12-04, local, bin/streams/cma_fake_validation.py; cmaes.FakeEdge: bank sd 4, chaos 1.5 sin(1e4 u.k), release-seed
+term 3 sin(..), ~3% failed models, curved valley, optimum on the u4 = 1 edge at chi2 122.56, second basin +12)
+Pass: P1 noiseless chi2 of the finalist within 2 of the constrained minimum in >= 7/8 seeds; P2 reported mean within 3 sd of its
+expectation in >= 7/8.
+
+| setting (500-pt prescan, select 4 banks x 4 offsets, report 3 seeds x 4 offsets x 4 banks) | models/recipe | P1 | P2 |
+|---|---|---|---|
+| popsize 20, 6 starts x 1000 (first plan) | ~7k | 4/8 | 7/8 |
+| popsize 20, 6 x 2000 | ~13k | 4/8 | 8/8 |
+| popsize 40, 6 x 2000 | ~13k | 6/8 | 8/8 |
+| popsize 20, 10 x 1000 | ~11k | 6/8 | 7/8 |
+| popsize 20, 6 x 1000, select 8 banks x 8 offsets | ~8k | 4/8 | 8/8 |
+| **popsize 40, 10 x 1000 (adopted defaults)** | **~11.7k** | **7/8** | **8/8** |
+| popsize 40, 10 x 2000 | ~22k | 7/8 | 8/8 |
+| popsize 40, 6 x 3000 | ~19k | 7/8 | 8/8 |
+
+Adopted: finalist excess over the true minimum 0.7-1.9 (one seed 3.8); the reported chi2 is unbiased; the best bank-7 value seen is
+7-11 below the truth (the selection bias the review predicted). Plots: plots/cma_fake_validation.png (adopted),
+plots/cma_fake_validation_p20s6.png (first plan). Caveat: the fake's noise amplitudes are assumptions; step 1 measures the real ones.
