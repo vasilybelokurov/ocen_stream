@@ -16,7 +16,7 @@ module purge
 W=/rds/user/$USER/hpc-work/ocen; CODE=$HOME/ocen_cma; MOCK=$W/inputs/mocks_20261205/mock_mid_$RECIPE
 cd $CODE; echo "code $(git log --oneline -1)  node $(hostname)  $(date)  recipe $RECIPE  mock $MOCK"
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
-export PYTHONPATH=$CODE/src OCEN_BACKEND=cuda OCEN_SPRAY_RECIPE=$RECIPE; unset XLA_FLAGS
+export PYTHONPATH=$CODE/src:$W/inputs/cma-4.6.0-py3-none-any.whl OCEN_BACKEND=cuda OCEN_SPRAY_RECIPE=$RECIPE; unset XLA_FLAGS
 $HOME/ocen_stream/.venv/bin/python -u -m ocen_stream.mcmc --inputs $MOCK --out $W/runs/mcmc_mock_mid_${RECIPE} \
     --cma $W/runs/cma_mock_mid_${RECIPE} --walkers 40 --steps ${STEPS:-500}
 echo "done $(date)"
