@@ -54,3 +54,11 @@ Sets per process: 20 logged + 10 near-truth mock models per law, 10 best real-da
   Fardal near-truth mock: median 0.45 (max 3.8 at chi2 299); Chen near-truth mock: median 5.9, max 18 (chi2 4-820; e.g. 54 +- 18).
   Z values at the real-data best 10 differ from the arm-A mean by -0.49 .. +0.69 (another kernel choice, within the known noise).
 - Finished results: main SMC best and the step-2 rescore (94.56 +- 0.46) stand: process sd 0.1-0.4 there, as the chaos offsets.
+
+## Fix in the code and its GPU check (job 42531948, gpu-q-20; commits 10c3ca2, aebc4f2)
+- pilots sets XLA_FLAGS="--xla_gpu_autotune_level=0 --xla_gpu_deterministic_ops=true" before JAX starts (refuses if too late or
+  overridden; recorded in the provenance). Old logs made without the flags are not reused (provenance differs).
+- D1-D3 (no flags exported, set by pilots): identical to each other and to arm Z on gpu-q-5 / gpu-q-29: 70/70 models, every stage.
+- GPU ladder: Fardal SMC and CMA-ES all PASS, including (d) re-evaluation of logged models in a new process; Chen CMA-ES all PASS.
+  Chen SMC resume failed for an unrelated reason: the kill landed inside Log.write, leaving an empty .tmp.npz that Log.__init__ read
+  (glob "*.npz"). Fixed (glob "[0-9]*.npz") with a test that fails before and passes after (aebc4f2). GPU re-run of that check pending.
