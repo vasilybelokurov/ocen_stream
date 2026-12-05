@@ -24,6 +24,7 @@ Paper's results to compare with (text, Sec. IV): Fardal phi2 / mu_phi2 std 15-30
 (40%) low; phi1 std 10-30% high; Chen within ~10% (circular: ~20% wider); D_KL Chen < 0.15 (circular) / < 0.1 (e = 0.6), Fardal
 1.6-2 (circular in-plane), 0.6-1 (circular polar), 0.4-1 (e = 0.6).
 Usage: OCEN_RUNS_DIR=... python bin/streams/chen2025_repeat.py nbody --orbit circ_plane      (one process per orbit)
+       OCEN_RUNS_DIR=... python bin/streams/chen2025_repeat.py rebound --orbit circ_plane    (redo centres / bound sets of a run)
        OCEN_RUNS_DIR=... python bin/streams/chen2025_repeat.py analyse                       (sprays + measures + plots)
 Outputs: $OCEN_RUNS_DIR/chen2025_repeat_20261205/<orbit>/ (snapshots, mass.npz); results/streams/chen2025_repeat.json;
 plots/chen2025_repeat_*.png.
@@ -94,6 +95,25 @@ def bound(x, v, m, c, vc):
     return b
 
 
+def track(x, v, m, prev_b, c_prev, rt):
+    """centre and bound set; the centre search starts at the median position of the stars bound at the previous snapshot (the
+    cluster moves ~1 kpc between snapshots: starting from the previous centre lost it -- bug of the first runs, fixed 2026-12-05)."""
+    guess = np.median(x[prev_b], 0) if prev_b.sum() >= 20 else c_prev
+    c, vc = centre(x, v, guess, rt); return c, vc, bound(x, v, m, c, vc)
+
+
+def rebound(name):
+    """recompute centre, centre velocity and bound set of every saved snapshot (positions and velocities are untouched)."""
+    O = RUN/name; rt = json.load(open(O/"setup.json"))["r_tid0"]; files = sorted(O.glob("snap_*.npz")); m = np.full(NP, M0/NP)
+    T, MB, C, VC = [], [], [], []; b = np.ones(NP, bool); c = None
+    for f in files:
+        z = dict(np.load(f)); x, v = z["x"].astype(float), z["v"].astype(float)
+        c, vc, b = track(x, v, m, b, z["c"] if c is None else c, rt)
+        z.update(bound=b, c=c, vc=vc); np.savez(f, **z); T.append(float(z["t"])); MB.append(m[b].sum()); C.append(c); VC.append(vc)
+    np.savez(O/"mass.npz", t=np.array(T), m=np.array(MB), c=np.array(C), vc=np.array(VC))
+    print(f"{name}: bound mass " + "  ".join(f"{T[k]*TU:.0f} Myr {MB[k]:.0f}" for k in range(0, len(T), max(len(T)//6, 1))) + f"  final {MB[-1]:.0f}")
+
+
 def nbody(name):
     pot = host(); O = RUN/name; O.mkdir(parents=True, exist_ok=True)
     rt = r_tid_eq1(pot, RAPO, M0)
@@ -106,10 +126,10 @@ def nbody(name):
     w0 = start(pot, name); x = xv[:, :3]+w0[:3]; v = xv[:, 3:]+w0[3:]
     json.dump(dict(r_tid0=rt, king_scale=rt/rout, w0=w0.tolist(), dt=DT, tend=TEND, eps=EPS, n=NP, pot=POT_FILE), open(O/"setup.json", "w"), indent=1)
     acc = lambda x: pyfalcon.gravity(x, G*m, EPS, kernel=1)[0]+pot.force(x)
-    a = acc(x); n = int(round(TEND/DT)); every = int(round(SNAP/DT)); T, MB, C, VC = [], [], [], []; c = w0[:3].copy(); t0 = time.time()
+    a = acc(x); n = int(round(TEND/DT)); every = int(round(SNAP/DT)); T, MB, C, VC = [], [], [], []; c = w0[:3].copy(); b = np.ones(NP, bool); t0 = time.time()
     for i in range(n+1):
         if i % every == 0:
-            c, vc = centre(x, v, c, rt); b = bound(x, v, m, c, vc)
+            c, vc, b = track(x, v, m, b, c, rt)
             T.append(i*DT); MB.append(m[b].sum()); C.append(c.copy()); VC.append(vc.copy())
             np.savez(O/f"snap_{i//every:04d}.npz", t=i*DT, x=x.astype(np.float32), v=v.astype(np.float32), bound=b, c=c, vc=vc)
             if (i//every) % 20 == 0:
@@ -324,6 +344,6 @@ def analyse():
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["nbody", "analyse"]); ap.add_argument("--orbit", choices=ORBITS)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["nbody", "rebound", "analyse"]); ap.add_argument("--orbit", choices=ORBITS)
     a = ap.parse_args()
-    nbody(a.orbit) if a.cmd == "nbody" else analyse()
+    {"nbody": nbody, "rebound": rebound}[a.cmd](a.orbit) if a.cmd != "analyse" else analyse()
