@@ -14,6 +14,9 @@ Steps (each resumable; evaluations are cached by the evaluator log):
              sigma0 --sigma-seeded (named / prescan starts) or --sigma-random (randN). Stop = --budget evaluations (tolfun / tolx do
              not fire on this noisy surface). Starts: names in --starts-json, 'clump' (best bank-7 model with angle < --clump-angle in
              the log of --clump-from), 'randN' (uniform), and the prescan starts.
+  continue   (--continue-best K, 2026-12-05) after a first selection, the K starts with the best selected means run on from their
+             saved state to --continue-budget models each (one long valley needs more than 25 generations: mock recovery
+             2026-12-05, Fable + Codex reviews); then the selection is redone over all starts.
   select     per start: the start point, the --top best distinct bank-7 points and the final CMA mean, each scored at --n-off points
              (itself + offsets of --off in random directions) x --select-banks on the main inputs; the best per start by that mean;
              the --n-final best over all starts are the finalists.
@@ -24,6 +27,7 @@ Outputs: OUT/cma_<start>.pkl (state), cma_<start>.json (trace), cma_<start>_eval
 summary.json. --fake edge: analytic test target with all three noise parts, failed models and its optimum on the u4 = 1 edge.
 Usage: OCEN_SPRAY_RECIPE=fardal|chen python -m ocen_stream.cmaes --inputs DIR --out DIR [--alt-inputs DIR2,DIR3] [--starts-json F]
        [--starts main_best,clump,rand1] [--prescan 500 --prescan-from RUNDIR --n-starts 6] [--reference main_best] [--budget 1000]
+       [--continue-best 3 --continue-budget 4000 --n-final 3]
        Calibration only (no search): --starts "" --reference main_best
 """
 import argparse, json, os, pickle, time, zlib
@@ -203,6 +207,7 @@ def main():
     ap.add_argument("--n-off", type=int, default=4); ap.add_argument("--off", type=float, default=1e-4)
     ap.add_argument("--select-banks", default="101,102,103,104"); ap.add_argument("--report-banks", default="109,110,111,112")
     ap.add_argument("--n-final", type=int, default=2); ap.add_argument("--reference", default="")
+    ap.add_argument("--continue-best", type=int, default=0); ap.add_argument("--continue-budget", type=int, default=4000)
     ap.add_argument("--fake", default=None, choices=[None, "edge"]); a = ap.parse_args()
     O = Path(a.out); O.mkdir(parents=True, exist_ok=True); t0 = time.time()
     if a.fake:
@@ -232,30 +237,42 @@ def main():
         for k, s in enumerate(st):
             starts.append((f"pre{k+1}", s, a.sigma_seeded)); info[f"pre{k+1}"] = dict(source="prescan")
     # search
-    cand, owner = [], []
-    for nm, x0, sig in starts:
+    def candidates(nm, x0, sig, budget):
         n0, w0 = ev.nev, time.time()
-        tr = run_start(ev, O, nm, x0, sig, a.budget, a.popsize, a.seed*1000+zlib.crc32(nm.encode()) % 1000)
+        tr = run_start(ev, O, nm, x0, sig, budget, a.popsize, a.seed*1000+zlib.crc32(nm.encode()) % 1000)
         z = np.load(O/f"cma_{nm}_evals.npz"); idx = distinct(z["u"], z["chi2"], a.top, 0.01)
-        P = np.vstack([np.array(tr["x0"])[None], z["u"][idx], np.array(tr["xmean"])[None]]); cand.append(P); owner += [nm]*len(P)
         print(f"{nm}: {tr['nev_total']} models, start {tr['chi2_x0']:.2f}, best bank 7 {tr['fbest']:.2f}; this session {ev.nev-n0} "
               f"models {time.time()-w0:.0f} s", flush=True)
+        return np.vstack([np.array(tr["x0"])[None], z["u"][idx], np.array(tr["xmean"])[None]])
+
+    def select(cand):
+        """per start, the best of its candidates (start point included) by the mean over select banks x offsets (cached repeats)."""
+        names = list(cand); P = np.vstack([cand[n] for n in names]); owner, kind = [], []
+        for n in names:
+            owner += [n]*len(cand[n]); kind += ["start"]+["best"]*(len(cand[n])-2)+["cma_mean"]
+        S = summarise(multi_score([ev], P, a.n_off, a.off, [int(b) for b in a.select_banks.split(",")], "cma_select", a.seed+7))
+        sel = [dict(start=o, kind=k, u=p.tolist(), **s) for o, k, p, s in zip(owner, kind, P, S)]; per = {}
+        for r in sel:
+            if r["start"] not in per or r["mean"] < per[r["start"]]["mean"]:
+                per[r["start"]] = r
+        for nm, r in per.items():
+            print(f"select {nm:10s} {r['kind']:8s} mean {r['mean']:.2f} (sd bank {r['sd_bank']:.2f}, failed {r['n_failed']}/{r['n']})", flush=True)
+        return sel, per
+
+    cand = {nm: candidates(nm, x0, sig, a.budget) for nm, x0, sig in starts}
     res = dict(recipe=recipe, starts=info, args=vars(a))
     fin = np.zeros((0, D)); fin_from = []
     if cand:
-        P = np.vstack(cand); kind = []
-        for P_ in cand:
-            kind += ["start"]+["best"]*(len(P_)-2)+["cma_mean"]
-        S = summarise(multi_score([ev], P, a.n_off, a.off, [int(b) for b in a.select_banks.split(",")], "cma_select", a.seed+7))
-        sel = [dict(start=o, kind=k, u=p.tolist(), **s) for o, k, p, s in zip(owner, kind, P, S)]
-        per = {}
-        for r in sel:
-            if r["kind"] != "start" and (r["start"] not in per or r["mean"] < per[r["start"]]["mean"]):
-                per[r["start"]] = r
+        sel, per = select(cand)
+        if a.continue_best:
+            top = [r["start"] for r in sorted(per.values(), key=lambda r: r["mean"])[:a.continue_best]]
+            print(f"continue {top} to {a.continue_budget} models each", flush=True); res["stage1_best_per_start"] = per
+            X0 = {nm: (x0, sig) for nm, x0, sig in starts}
+            for nm in top:
+                cand[nm] = candidates(nm, *X0[nm], a.continue_budget)
+            sel, per = select(cand); res["continued"] = top
         best = sorted(per.values(), key=lambda r: r["mean"])[:a.n_final]; fin = np.array([r["u"] for r in best]).reshape(-1, D)
         fin_from = [r["start"] for r in best]; res["select"] = sel; res["best_per_start"] = per
-        for nm, r in per.items():
-            print(f"select {nm:10s} {r['kind']:8s} mean {r['mean']:.2f} (sd bank {r['sd_bank']:.2f}, failed {r['n_failed']}/{r['n']})", flush=True)
     refs = [s for s in a.reference.split(",") if s]
     R = np.vstack([fin]+[np.array(SJ[r], float)[None] for r in refs]) if (len(fin) or refs) else np.zeros((0, D))
     if len(R):
