@@ -1,0 +1,6 @@
+mid pmra -0.10     chi2   113.71  pmra -3.218 dist 5.593
+mid pmra -0.05     chi2   111.81  pmra -3.210 dist 5.593
+mid pmra +0.05     chi2   107.29  pmra -3.192 dist 5.593
+mid dist -0.10     chi2   287.48  pmra -3.201 dist 5.543
+mid dist -0.05     chi2   196.53  pmra -3.201 dist 5.568
+mid dist +0.05     chi2   150.08  pmra -3.201 dist 5.618
