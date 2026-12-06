@@ -1,0 +1,12 @@
+fardal final1->final2 t=0.25    chi2    88.83  angle 11.047 omega 36.775 amp 1.576 size 1.412 dist 5.435 pmra -3.165 pmdec -6.709 vc 236.531 halo_q 0.918
+fardal final1->final2 t=0.5     chi2    88.80  angle 12.630 omega 36.261 amp 1.551 size 1.409 dist 5.464 pmra -3.168 pmdec -6.710 vc 234.486 halo_q 0.925
+fardal final1->final2 t=0.75    chi2    94.04  angle 14.213 omega 35.747 amp 1.525 size 1.405 dist 5.493 pmra -3.171 pmdec -6.711 vc 232.442 halo_q 0.932
+fardal final1->pop1 t=0.25      chi2    97.54  angle 14.397 omega 36.425 amp 1.527 size 1.424 dist 5.499 pmra -3.182 pmdec -6.714 vc 234.386 halo_q 0.891
+fardal final1->pop1 t=0.5       chi2   108.70  angle 19.329 omega 35.562 amp 1.452 size 1.433 dist 5.593 pmra -3.201 pmdec -6.720 vc 230.197 halo_q 0.871
+fardal final1->pop1 t=0.75      chi2    99.26  angle 24.261 omega 34.699 amp 1.378 size 1.443 dist 5.686 pmra -3.220 pmdec -6.726 vc 226.008 halo_q 0.851
+chen final1->final3 t=0.25    chi2   554.37  angle 37.413 omega 35.939 amp 1.205 size 1.213 dist 5.670 pmra -3.183 pmdec -6.706 vc 212.243 halo_q 1.130
+chen final1->final3 t=0.5     chi2  1081.96  angle 27.839 omega 33.142 amp 1.199 size 1.262 dist 5.702 pmra -3.204 pmdec -6.691 vc 208.372 halo_q 1.063
+chen final1->final3 t=0.75    chi2   609.73  angle 18.265 omega 30.344 amp 1.193 size 1.316 dist 5.735 pmra -3.224 pmdec -6.677 vc 204.502 halo_q 0.997
+chen final1->pop1 t=0.25      chi2   485.98  angle 42.539 omega 37.511 amp 1.233 size 1.227 dist 5.673 pmra -3.181 pmdec -6.723 vc 217.539 halo_q 1.105
+chen final1->pop1 t=0.5       chi2  1124.70  angle 38.090 omega 36.286 amp 1.257 size 1.295 dist 5.708 pmra -3.200 pmdec -6.726 vc 218.966 halo_q 1.014
+chen final1->pop1 t=0.75      chi2  1039.80  angle 33.642 omega 35.061 amp 1.280 size 1.369 dist 5.744 pmra -3.220 pmdec -6.729 vc 220.392 halo_q 0.923

@@ -1,0 +1,11 @@
+pmdec block (knots -2,7,16,25), full and with one knot deleted (marginalised):
+  fardal cma       full   16.0  --2:   14.2  -7:   12.1  -16:   15.1  -25:   15.9
+  fardal main_best full   36.1  --2:   35.6  -7:   20.3  -16:   32.8  -25:   35.9
+  chen   cma       full   17.7  --2:   16.4  -7:   15.3  -16:   13.7  -25:   17.1
+  chen   main_best full    6.3  --2:    5.7  -7:    5.2  -16:    6.0  -25:    5.1
+pmra block (knots -2,0.25,1.94,7,16,25), full and one knot deleted:
+  fardal cma       full   31.8  --2:   26.6  -0.25:   19.6  -1.9375:   25.0  -7:   28.6  -16:   27.7  -25:   30.5
+  fardal main_best full   29.4  --2:   28.3  -0.25:   23.1  -1.9375:   25.1  -7:   26.1  -16:   25.4  -25:   26.0
+  chen   cma       full   20.9  --2:   20.6  -0.25:   19.5  -1.9375:   11.2  -7:   14.5  -16:   18.8  -25:   20.8
+  chen   main_best full   49.8  --2:   40.3  -0.25:   47.7  -1.9375:   48.5  -7:   37.1  -16:   42.2  -25:   20.2
+Fardal CMA - main_best, total delta and delta with pmdec knot 7 deleted: -23.3 -11.4
