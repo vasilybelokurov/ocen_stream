@@ -1,0 +1,4 @@
+fardal cma       chi2   81.3 (data errors only   82.2) | c  11.8/ 11.8 e_mod/e_dat 0.09 | s  21.7/ 22.1 e_mod/e_dat 0.07 | pmra  31.8/ 32.2 e_mod/e_dat 0.09 | pmdec  16.0/ 16.1 e_mod/e_dat 0.14
+fardal main_best chi2  104.6 (data errors only  106.4) | c  14.5/ 14.8 e_mod/e_dat 0.07 | s  24.6/ 25.8 e_mod/e_dat 0.10 | pmra  29.4/ 29.5 e_mod/e_dat 0.07 | pmdec  36.1/ 36.3 e_mod/e_dat 0.09
+chen   cma       chi2   79.0 (data errors only   80.1) | c   9.4/  9.5 e_mod/e_dat 0.09 | s  31.0/ 31.6 e_mod/e_dat 0.10 | pmra  20.9/ 21.2 e_mod/e_dat 0.10 | pmdec  17.7/ 17.8 e_mod/e_dat 0.06
+chen   main_best chi2  248.8 (data errors only  271.4) | c 155.0/171.5 e_mod/e_dat 0.06 | s  37.7/ 39.4 e_mod/e_dat 0.06 | pmra  49.8/ 51.4 e_mod/e_dat 0.07 | pmdec   6.3/  9.1 e_mod/e_dat 0.08
